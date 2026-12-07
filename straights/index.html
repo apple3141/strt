@@ -200,7 +200,8 @@
   <p class="help">
     Tap a cell, then pick a digit. Keyboard: arrow keys, 1–9, Delete/Backspace/0 to erase,
     N toggles notes, H shows a hint, Ctrl+Z undoes.<br>
-    💡 Hint explains the next logical step. Cells are named (R row, C column).
+    💡 Hint explains the next logical step; press it again to apply the hint.
+    Cells are named (R row, C column).
   </p>
 
   <section class="share">
@@ -437,8 +438,13 @@
       document.getElementById('hint-apply').textContent = hint.applyLabel;
     }
 
+    // First press shows a hint; pressing again while it is shown applies it.
     function showHint() {
       if (endTime !== null) return;
+      if (hint) {
+        applyHint();
+        return;
+      }
       if (!solution) solution = Straights.solve(puzzle);
       hint = Straights.getHint(puzzle, values, notes, solution);
       if (hint) hintCount++;
