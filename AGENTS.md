@@ -1,44 +1,45 @@
-# Hinweise für KI-Assistenten
+# Notes for AI assistants
 
-Dieses Repository enthält kleine Browser-Spiele (nur HTML/JavaScript), veröffentlicht über
-GitHub Pages: https://apple3141.github.io/strt/ (aus dem Branch `main`). Aufbau, Tests und
-Konventionen stehen im `README.md`.
+This repository contains small browser games (HTML/JavaScript only), published via
+GitHub Pages: https://apple3141.github.io/strt/ (from the `main` branch). Structure, tests and
+conventions are described in `README.md`.
 
-## Änderungen ausliefern
+## Language
 
-Änderungen werden auf einem eigenen Branch gemacht, nie direkt auf `main`.
+Everything is written in English: page texts that players see, source code (identifiers,
+comments, test names, error messages), documentation, commit messages and pull requests.
+This applies to new games and pages as well as to every change. Existing German texts
+(e.g. Alberi, the start page, `README.md`) are translated to English when they are worked on.
 
-- **„Sofort mergen“:** Sagt der Nutzer ausdrücklich, dass eine Änderung sofort gemergt werden
-  darf, Pull Request erstellen und mergen. Die Änderung ist dann nach kurzer Zeit auf GitHub Pages live.
-- **Sonst (Standard):** Der Nutzer möchte die Änderung vorher ansehen. Dann nach dem Push
-  **immer Vorschau-Links über raw.githack.com angeben**, und zwar für jede geänderte Seite:
+## Shipping changes
+
+Changes are made on a separate branch, never directly on `main`.
+
+- **"Merge right away":** If the user explicitly says a change may be merged right away, create a
+  pull request and merge it. The change is then live on GitHub Pages shortly afterwards.
+- **Otherwise (default):** The user wants to look at the change first. After pushing, **always
+  provide preview links via raw.githack.com**, one for every changed page:
 
   ```
-  https://raw.githack.com/apple3141/strt/<branch>/<pfad>/index.html
+  https://raw.githack.com/apple3141/strt/<branch>/<path>/index.html
   ```
 
-  Beispiele:
-  - Startseite: `https://raw.githack.com/apple3141/strt/<branch>/index.html`
-  - ein Spiel: `https://raw.githack.com/apple3141/strt/<branch>/straights/index.html`
+  Examples:
+  - start page: `https://raw.githack.com/apple3141/strt/<branch>/index.html`
+  - a game: `https://raw.githack.com/apple3141/strt/<branch>/straights/index.html`
 
-  Einen Pull Request nur erstellen, wenn der Nutzer danach fragt. Wird einer erstellt, gehören
-  die Vorschau-Links auch in seine Beschreibung.
+  Only create a pull request if the user asks for one. If one is created, the preview links
+  belong in its description as well.
 
-Hinweise zur Vorschau, die man dem Nutzer bei Bedarf mitgibt:
-- Geteilte Rätsel-Links der Form `…/<spiel>/<ID>` funktionieren dort nicht (die Weiterleitung
-  über `404.html` gibt es nur auf GitHub Pages). Ein bestimmtes Rätsel öffnet man in der Vorschau
-  mit `…/<spiel>/index.html?id=<ID>`.
-- raw.githack.com speichert Dateien kurz zwischen; nach einem neuen Push kann die Vorschau einige
-  Minuten lang noch den alten Stand zeigen.
+Notes on the preview to pass on to the user when relevant:
+- Shared puzzle links of the form `…/<game>/<ID>` do not work there (the redirect via
+  `404.html` only exists on GitHub Pages). A specific puzzle opens in the preview with
+  `…/<game>/index.html?id=<ID>`.
+- raw.githack.com caches files briefly; after a new push the preview may show the old state
+  for a few minutes.
 
-## Sprache im Code
+## Before every push
 
-Der gesamte Code wird auf Englisch geschrieben: Bezeichner, Kommentare, Testnamen und
-Fehlermeldungen im Code. Die Sprache der Texte, die Spieler sehen, legt jedes Spiel selbst fest
-(z. B. Alberi deutsch, Straights englisch).
-
-## Vor jedem Push
-
-- `node --test` muss ohne Fehler durchlaufen.
-- Nach Änderungen an einem Spielskript (z. B. `alberi/alberi.js`) die Versionskennung
-  `?v=<Kennung>` in der zugehörigen `index.html` anpassen; der Test nennt die richtige Zeile.
+- `node --test` must pass without errors.
+- After changing a game script (e.g. `alberi/alberi.js`), update the version tag
+  `?v=<tag>` in the corresponding `index.html`; the test names the correct line.

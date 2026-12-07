@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -124,45 +124,45 @@
 </head>
 <body>
   <header>
-    <a class="back" href="../">← Alle Spiele</a>
+    <a class="back" href="../">← All games</a>
     <h1>Mandelbrot</h1>
-    <p class="intro">Ein Ausflug in die Mandelbrot-Menge, berechnet mit WebAssembly.</p>
+    <p class="intro">A journey into the Mandelbrot set, computed with WebAssembly.</p>
   </header>
 
   <div class="controls">
-    <button id="reset">Zurücksetzen</button>
-    <label>Ort
+    <button id="reset">Reset</button>
+    <label>Place
       <select id="places">
-        <option value="">– wählen –</option>
-        <option value="-0.7453,0.1127,6.5e-4">Seepferdchental</option>
-        <option value="0.2822,0.0101,3.2e-3">Elefantental</option>
-        <option value="-0.16070135,1.0375665,1.0e-5">Spirale</option>
-        <option value="-1.7685736562,0.0017381,1.2e-5">Mini-Mandelbrot</option>
-        <option value="-0.743643887037151,0.131825904205330,5.0e-12">Sehr tief</option>
+        <option value="">– choose –</option>
+        <option value="-0.7453,0.1127,6.5e-4">Seahorse Valley</option>
+        <option value="0.2822,0.0101,3.2e-3">Elephant Valley</option>
+        <option value="-0.16070135,1.0375665,1.0e-5">Spiral</option>
+        <option value="-1.7685736562,0.0017381,1.2e-5">Mini Mandelbrot</option>
+        <option value="-0.743643887037151,0.131825904205330,5.0e-12">Very deep</option>
       </select>
     </label>
-    <label>Rechenkern
+    <label>Engine
       <select id="engine">
         <option value="wasm">WebAssembly</option>
         <option value="js">JavaScript</option>
       </select>
     </label>
     <label>
-      <input type="checkbox" id="iter-auto" checked> Iterationen automatisch
+      <input type="checkbox" id="iter-auto" checked> Automatic iterations
     </label>
     <label>
       <input type="range" id="iter" min="50" max="10000" step="50" value="200"
-             aria-label="Iterationen">
+             aria-label="Iterations">
       <span id="iter-value">200</span>
     </label>
   </div>
 
   <div id="view">
-    <canvas id="canvas" tabindex="0" aria-label="Mandelbrot-Grafik"></canvas>
+    <canvas id="canvas" tabindex="0" aria-label="Mandelbrot image"></canvas>
     <div class="overlay">
-      <button id="zoom-in" title="Hineinzoomen (+)">＋</button>
-      <button id="zoom-out" title="Herauszoomen (−)">－</button>
-      <button id="fullscreen" title="Vollbild (F)">⛶</button>
+      <button id="zoom-in" title="Zoom in (+)">＋</button>
+      <button id="zoom-out" title="Zoom out (−)">－</button>
+      <button id="fullscreen" title="Fullscreen (F)">⛶</button>
     </div>
     <div id="info">
       <span id="coords"></span>
@@ -173,58 +173,57 @@
   </div>
 
   <p class="help">
-    Ziehen verschiebt, Mausrad oder zwei Finger zoomen, Doppelklick zoomt hinein
-    (mit Umschalt hinaus). Tastatur: Pfeiltasten, + und −, F für Vollbild.
-    Die Adresse der Seite merkt sich den aktuellen Ausschnitt – zum Teilen einfach kopieren.
+    Drag to pan, use the mouse wheel or two fingers to zoom, double-click to zoom in
+    (with Shift to zoom out). Keyboard: arrow keys, + and −, F for fullscreen.
+    The page address remembers the current view – just copy it to share.
   </p>
 
   <details>
-    <summary>Wie funktioniert das?</summary>
+    <summary>How does it work?</summary>
     <p>
-      <b>Die Mandelbrot-Menge:</b> Für jeden Bildpunkt c (als komplexe Zahl) wird
-      z ← z² + c immer wieder berechnet, beginnend mit z = 0. Bleibt z klein, gehört
-      c zur Menge (schwarz). Wächst z über alle Grenzen, bestimmt die Zahl der
-      Schritte bis dahin die Farbe. Bei tiefem Zoom braucht man mehr Schritte –
-      pro Bild sind das schnell hunderte Millionen Rechenschritte.
+      <b>The Mandelbrot set:</b> For every pixel c (taken as a complex number),
+      z ← z² + c is computed over and over, starting with z = 0. If z stays small,
+      c belongs to the set (black). If z grows without bound, the number of steps
+      it takes determines the color. Deeper zooms need more steps – a single image
+      easily takes hundreds of millions of them.
     </p>
     <p>
-      <b>WebAssembly</b> (kurz Wasm) ist ein kompaktes Binärformat für Programme, das alle
-      modernen Browser neben JavaScript ausführen können. Es kennt nur wenige, einfache
-      Datentypen (Ganz- und Kommazahlen mit 32 oder 64 Bit) und einen großen Speicherblock.
-      Weil die Typen von vornherein feststehen, kann der Browser den Code beim Laden direkt
-      in Maschinenbefehle übersetzen – ohne das Raten und Nachoptimieren, das JavaScript braucht.
-      Wasm läuft in derselben Sicherheits-Sandbox wie JavaScript und kann nur das, was die
-      Seite ihm ausdrücklich gibt.
+      <b>WebAssembly</b> (Wasm for short) is a compact binary format for programs that
+      all modern browsers can run alongside JavaScript. It knows only a few simple data
+      types (integers and floating-point numbers with 32 or 64 bits) and one large block
+      of memory. Because the types are fixed in advance, the browser can translate the
+      code straight into machine instructions when loading it – without the guessing and
+      re-optimizing that JavaScript needs. Wasm runs in the same security sandbox as
+      JavaScript and can only do what the page explicitly hands to it.
     </p>
     <p>
-      Normalerweise schreibt man Wasm nicht selbst, sondern übersetzt Programme aus
-      Sprachen wie C, C++, Rust oder Go dorthin. Der Rechenkern dieser Seite ist dagegen
-      von Hand im Textformat geschrieben:
-      <a href="mandelbrot.wat">mandelbrot.wat</a> (gut lesbar, mit Kommentaren). Daraus
-      entsteht die Binärdatei <code>mandelbrot.wasm</code> – nur knapp 700 Bytes groß.
+      Usually Wasm is not written by hand but compiled from languages such as C, C++,
+      Rust or Go. The engine of this page, however, is handwritten in the text format:
+      <a href="mandelbrot.wat">mandelbrot.wat</a> (easy to read, with comments). It is
+      compiled into the binary <code>mandelbrot.wasm</code> – just under 700 bytes.
     </p>
     <p>
-      <b>Zusammenspiel:</b> Die Seite startet mehrere Web Worker (Hintergrund-Threads),
-      einen pro Prozessorkern. Jeder lädt das Wasm-Modul, legt die Farbpalette in dessen
-      Speicher und ruft die Wasm-Funktion <code>render</code> für ein Quadrat von 128 × 128
-      Pixeln auf. Wasm schreibt die Farben in seinen Speicher, der Worker reicht das fertige
-      Bild an die Seite weiter. So rechnen alle Kerne gleichzeitig, und die Seite bleibt
-      beim Rechnen bedienbar.
+      <b>How the parts work together:</b> The page starts several Web Workers (background
+      threads), one per processor core. Each loads the Wasm module, puts the color palette
+      into its memory and calls the Wasm function <code>render</code> for a square of
+      128 × 128 pixels. Wasm writes the colors into its memory, and the worker passes the
+      finished image on to the page. This way all cores compute at the same time, and the
+      page stays responsive while computing.
     </p>
     <p>
-      <b>Kacheln wie bei einer Landkarte:</b> Fertige Quadrate („Kacheln“) werden
-      zwischengespeichert. Beim Verschieben müssen nur die neu sichtbaren Ränder berechnet
-      werden, und wer zurückzoomt, bekommt das Bild sofort. Während des Zoomens zeigt die
-      Seite vergrößerte oder verkleinerte Kacheln anderer Zoomstufen, bis die passenden fertig
-      sind. Außerdem erkennt der Rechenkern Punkte im Inneren der Menge oft schon nach wenigen
-      Schritten: Wiederholt sich z exakt, kann der Punkt nie mehr entkommen.
+      <b>Tiles like on a map:</b> Finished squares (“tiles”) are cached. When panning,
+      only the newly visible edges need to be computed, and zooming back out shows the
+      image instantly. While zooming, the page shows enlarged or shrunk tiles of other
+      zoom levels until the matching ones are ready. In addition, the engine often detects
+      points inside the set after only a few steps: if z repeats exactly, the point can
+      never escape.
     </p>
     <p>
-      <b>Zum Vergleich</b> lässt sich unter „Rechenkern“ auf dieselbe Rechnung in JavaScript
-      umschalten; unten rechts steht jeweils die Rechenzeit. Moderne JavaScript-Engines
-      sind bei so einfachen Schleifen ebenfalls schnell, der Abstand ist daher je nach
-      Browser mal größer, mal kleiner. Grenze für beide: Gerechnet wird mit 64-Bit-Kommazahlen,
-      ab etwa 10¹³-facher Vergrößerung werden die Bilder deshalb pixelig.
+      <b>For comparison</b>, the “Engine” menu switches to the same computation in
+      JavaScript; the computing time is shown at the bottom right. Modern JavaScript
+      engines are fast at such simple loops too, so the gap varies from browser to
+      browser. A limit for both: they compute with 64-bit floating-point numbers, so
+      images get pixelated beyond a magnification of about 10¹³.
     </p>
   </details>
 
@@ -299,8 +298,8 @@
     }
 
     function wasmUnavailable(message) {
-      errorEl.textContent = 'WebAssembly konnte nicht geladen werden (' + message +
-        '). Es wird JavaScript verwendet.';
+      errorEl.textContent = 'WebAssembly could not be loaded (' + message +
+        '). Using JavaScript instead.';
       errorEl.style.display = 'flex';
       setTimeout(() => { errorEl.style.display = 'none'; }, 4000);
       engineEl.value = 'js';
@@ -389,9 +388,9 @@
           measureStart = performance.now();
           measureEngine = engineEl.value;
         }
-        timingEl.textContent = 'rechnet …';
+        timingEl.textContent = 'computing …';
       } else if (measureStart === null) {
-        timingEl.textContent = 'aus dem Zwischenspeicher';
+        timingEl.textContent = 'from the cache';
       }
       pump();
       checkFinished();
@@ -407,9 +406,9 @@
           if (!cache.has(tileKey(level, ix, iy))) return;
         }
       }
-      timingEl.textContent = 'fertig in ' + Math.round(performance.now() - measureStart) +
+      timingEl.textContent = 'done in ' + Math.round(performance.now() - measureStart) +
         ' ms (' + (measureEngine === 'wasm' ? 'WebAssembly' : 'JavaScript') + ', ' +
-        workers.length + ' Threads, ' + iterationsFor(level) + ' Iterationen)';
+        workers.length + ' threads, ' + iterationsFor(level) + ' iterations)';
       measureStart = null;
     }
 
@@ -499,12 +498,12 @@
     function updateInfo() {
       const zoom = M.homeView(width, height).scale / view.scale;
       const digits = Math.max(4, Math.ceil(-Math.log10(view.scale)) + 1);
-      coordsEl.textContent = 'Mitte ' + view.cx.toFixed(Math.min(digits, 17)) + ' ' +
+      coordsEl.textContent = 'Center ' + view.cx.toFixed(Math.min(digits, 17)) + ' ' +
         (view.cy <= 0 ? '+ ' : '− ') + Math.abs(view.cy).toFixed(Math.min(digits, 17)) + 'i' +
         ' · Zoom ' + formatZoom(zoom);
       const relative = view.scale / Math.max(Math.abs(view.cx), Math.abs(view.cy), 1e-300);
       warningEl.textContent = relative < PRECISION_LIMIT
-        ? 'Grenze der 64-Bit-Genauigkeit erreicht' : '';
+        ? '64-bit precision limit reached' : '';
       if (iterAutoEl.checked) {
         const n = M.levelIterations(M.levelFor(view.scale));
         iterEl.value = n;
@@ -573,7 +572,7 @@
     function updateFullscreenButton() {
       const on = isFullscreen();
       fullscreenEl.textContent = on ? '✕' : '⛶';
-      fullscreenEl.title = on ? 'Vollbild beenden (F)' : 'Vollbild (F)';
+      fullscreenEl.title = on ? 'Exit fullscreen (F)' : 'Fullscreen (F)';
     }
     document.addEventListener('fullscreenchange', updateFullscreenButton);
     document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
