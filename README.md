@@ -55,6 +55,11 @@ nach jeder Änderung an `straights.js` angepasst werden.
 3. Für teilbare Rätsel-Links den Ordnernamen in die Weiterleitung in `404.html` aufnehmen.
 4. Tests als `*.test.js` ablegen – `node --test` findet sie automatisch in allen Ordnern.
 
+## Änderungen und Vorschau
+
+Wie Änderungen ausgeliefert werden (Branch, Vorschau-Links über raw.githack.com, wann gemergt wird),
+steht in `AGENTS.md`.
+
 ## Tests
 
 Die Tests aller Spiele nutzen den in Node.js eingebauten Test-Runner, es müssen keine Pakete installiert werden:
