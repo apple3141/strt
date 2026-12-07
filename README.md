@@ -48,6 +48,30 @@ Rätsel-Links funktionieren wie bei Alberi: `/straights/<ID>`, die ID enthält d
 (schwarze Felder und Vorgaben). Auch hier muss die Versionskennung in `straights.js?v=<Kennung>`
 nach jeder Änderung an `straights.js` angepasst werden.
 
+### Mandelbrot (`mandelbrot/`)
+
+https://apple3141.github.io/strt/mandelbrot/
+
+Kein Rätsel, sondern eine Grafik zum Erkunden: die Mandelbrot-Menge, in die man hineinzoomen und
+die man verschieben kann (Maus, Touch, Tastatur). Gerechnet wird mit WebAssembly; zum Vergleich lässt
+sich auf denselben Algorithmus in JavaScript umschalten.
+
+- `mandelbrot/index.html` – Anzeige und Bedienung, berechnet das Bild in Streifen
+- `mandelbrot/mandelbrot.wat` – Rechenkern im WebAssembly-Textformat, von Hand geschrieben und kommentiert
+- `mandelbrot/mandelbrot.wasm` – daraus übersetzte Binärdatei, die der Browser lädt
+- `mandelbrot/mandelbrot.js` – Laden des Wasm-Moduls, Farbpalette, Ansicht/Zoom und derselbe Algorithmus in JavaScript
+- `mandelbrot/tests/` – Unit-Tests (u. a.: Wasm und JavaScript liefern exakt dasselbe Bild)
+
+Nach einer Änderung an `mandelbrot.wat` neu übersetzen (benötigt das npm-Paket `wabt`):
+
+```sh
+npx -p wabt wat2wasm mandelbrot/mandelbrot.wat -o mandelbrot/mandelbrot.wasm
+```
+
+Danach `WASM_VERSION` in `mandelbrot.js` und anschließend die Kennung `mandelbrot.js?v=<Kennung>` in
+`mandelbrot/index.html` anpassen – die Tests nennen jeweils den richtigen Wert. Der aktuelle Ausschnitt
+steht in der Adresse (`?x=…&y=…&r=…`) und lässt sich so teilen.
+
 ### Neues Spiel hinzufügen
 
 1. Ordner anlegen, z. B. `sudoku/`, mit einer eigenen `index.html`.
