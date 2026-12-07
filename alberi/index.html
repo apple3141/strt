@@ -58,6 +58,21 @@
     #status { min-height: 1.5em; font-weight: bold; margin-top: 1rem; }
     #status.solved { color: #1a7f37; }
     .help { color: #666; font-size: 0.9rem; }
+    #message { color: #b35900; }
+    #message:empty { display: none; }
+    .share {
+      margin-top: 2rem;
+      padding-top: 1rem;
+      border-top: 1px solid #ddd;
+    }
+    .share h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+    .share-row { display: flex; gap: 0.5rem; }
+    #share-link {
+      flex: 1;
+      min-width: 0;
+      font: 0.9rem ui-monospace, monospace;
+      padding: 0.4rem;
+    }
   </style>
 </head>
 <body>
@@ -84,9 +99,18 @@
     <button id="reset">Zurücksetzen</button>
   </div>
 
+  <p id="message" role="alert"></p>
   <div id="board" role="grid" aria-label="Spielfeld"></div>
   <p id="status" role="status"></p>
   <p class="help">Tippen: leer → Punkt (hier kein Baum) → Baum → leer</p>
+
+  <section class="share">
+    <h2>Rätsel teilen</h2>
+    <div class="share-row">
+      <input id="share-link" type="text" readonly aria-label="Link zu diesem Rätsel">
+      <button id="copy">Link kopieren</button>
+    </div>
+  </section>
 
   <script src="alberi.js"></script>
   <script>
@@ -99,13 +123,65 @@
     const boardEl = document.getElementById('board');
     const statusEl = document.getElementById('status');
     const sizeEl = document.getElementById('size');
+    const messageEl = document.getElementById('message');
+    const shareEl = document.getElementById('share-link');
+    const copyEl = document.getElementById('copy');
+
+    // Ordner des Spiels, z. B. "/strt/alberi/". Rätsel liegen unter <Ordner><ID>.
+    const gameBase = location.pathname.replace(/[^/]*$/, '');
 
     let puzzle;
+    let puzzleId;
     let state;
 
-    function newPuzzle() {
-      puzzle = Alberi.generatePuzzle(Number(sizeEl.value));
+    // Die ID kommt entweder als ?id=<ID> (nach der Weiterleitung durch 404.html)
+    // oder direkt im Pfad …/alberi/<ID>.
+    function idFromLocation() {
+      const fromQuery = new URLSearchParams(location.search).get('id');
+      if (fromQuery) return fromQuery;
+      const last = location.pathname.slice(gameBase.length).replace(/\/$/, '');
+      return last && last !== 'index.html' ? last : null;
+    }
+
+    function showPuzzle(id, addToHistory) {
+      puzzle = Alberi.puzzleFromId(id);
+      puzzleId = id;
+      sizeEl.value = String(puzzle.size);
+      shareEl.value = location.origin + gameBase + id;
+      copyEl.textContent = 'Link kopieren';
+      const url = gameBase + id;
+      if (addToHistory) history.pushState(null, '', url);
+      else history.replaceState(null, '', url);
       reset();
+    }
+
+    function newPuzzle() {
+      messageEl.textContent = '';
+      const generated = Alberi.generatePuzzle(Number(sizeEl.value));
+      showPuzzle(Alberi.puzzleToId(generated), true);
+    }
+
+    function loadFromLocation() {
+      const id = idFromLocation();
+      messageEl.textContent = '';
+      if (id && Alberi.puzzleFromId(id)) {
+        showPuzzle(id, false);
+        return;
+      }
+      if (id) messageEl.textContent = 'Dieser Rätsel-Link ist ungültig. Hier ist ein neues Rätsel.';
+      const generated = Alberi.generatePuzzle(Number(sizeEl.value));
+      showPuzzle(Alberi.puzzleToId(generated), false);
+    }
+
+    async function copyLink() {
+      try {
+        await navigator.clipboard.writeText(shareEl.value);
+      } catch (error) {
+        // Fallback, falls die Zwischenablage-API nicht verfügbar ist.
+        shareEl.select();
+        document.execCommand('copy');
+      }
+      copyEl.textContent = 'Kopiert ✓';
     }
 
     function reset() {
@@ -167,8 +243,11 @@
     document.getElementById('new').addEventListener('click', newPuzzle);
     document.getElementById('reset').addEventListener('click', reset);
     sizeEl.addEventListener('change', newPuzzle);
+    copyEl.addEventListener('click', copyLink);
+    shareEl.addEventListener('focus', () => shareEl.select());
+    window.addEventListener('popstate', loadFromLocation);
 
-    newPuzzle();
+    loadFromLocation();
   </script>
 </body>
 </html>

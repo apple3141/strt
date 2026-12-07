@@ -277,7 +277,81 @@
     return true;
   }
 
+  /*
+   * Rätsel-IDs zum Teilen.
+   *
+   * Die ID enthält das Rätsel selbst (nicht nur einen Zufallswert), damit
+   * geteilte Links auch nach Änderungen am Generator gültig bleiben:
+   *   1. Zeichen: Größe in Basis 36 ("4" … "9", "a" = 10)
+   *   Rest:      Bereichsnummer jedes Felds (zeilenweise) als Zahl zur Basis
+   *              `size`, geschrieben in Basis 62 (0-9, a-z, A-Z)
+   * Die Bereiche werden vorher in der Reihenfolge ihres ersten Auftretens
+   * durchnummeriert, damit dasselbe Rätsel immer dieselbe ID bekommt.
+   */
+  const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const MIN_SIZE = 4;
+  const MAX_SIZE = 10;
+
+  function normalizeRegions(regions) {
+    const mapping = new Map();
+    return regions.map(function (row) {
+      return row.map(function (id) {
+        if (!mapping.has(id)) mapping.set(id, mapping.size);
+        return mapping.get(id);
+      });
+    });
+  }
+
+  /** Liefert die ID eines Rätsels, z. B. "5…" für ein 5×5-Rätsel. */
+  function puzzleToId(puzzle) {
+    const size = puzzle.size;
+    const base = BigInt(size);
+    let value = 0n;
+    for (const row of normalizeRegions(puzzle.regions)) {
+      for (const id of row) value = value * base + BigInt(id);
+    }
+    let digits = '';
+    do {
+      digits = ID_ALPHABET[Number(value % 62n)] + digits;
+      value /= 62n;
+    } while (value > 0n);
+    return size.toString(36) + digits;
+  }
+
+  /**
+   * Liest ein Rätsel aus einer ID. Liefert { size, regions } oder null, wenn
+   * die ID ungültig ist oder kein eindeutig lösbares Rätsel beschreibt.
+   */
+  function puzzleFromId(id) {
+    if (typeof id !== 'string' || !/^[0-9a-zA-Z]{2,80}$/.test(id)) return null;
+    const size = parseInt(id[0], 36);
+    if (!(size >= MIN_SIZE && size <= MAX_SIZE)) return null;
+
+    let value = 0n;
+    for (const char of id.slice(1)) value = value * 62n + BigInt(ID_ALPHABET.indexOf(char));
+
+    const base = BigInt(size);
+    const cells = new Array(size * size);
+    for (let i = cells.length - 1; i >= 0; i--) {
+      cells[i] = Number(value % base);
+      value /= base;
+    }
+    if (value !== 0n) return null; // Zahl zu groß für dieses Feld
+
+    const regions = [];
+    for (let row = 0; row < size; row++) regions.push(cells.slice(row * size, (row + 1) * size));
+    const puzzle = { size: size, regions: regions };
+
+    if (new Set(cells).size !== size) return null; // nicht genau `size` Bereiche
+    if (!regionsAreConnected(puzzle)) return null;
+    if (puzzleToId(puzzle) !== id) return null; // nur die eindeutige Schreibweise zulassen
+    if (countSolutions(puzzle, 2) !== 1) return null;
+    return puzzle;
+  }
+
   const Alberi = {
+    puzzleToId: puzzleToId,
+    puzzleFromId: puzzleFromId,
     createRng: createRng,
     getConflicts: getConflicts,
     isSolved: isSolved,

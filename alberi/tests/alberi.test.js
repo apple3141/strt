@@ -102,3 +102,67 @@ for (const size of [4, 5, 6, 7, 8, 9, 10]) {
 test('zu kleine Felder werden abgelehnt', () => {
   assert.throws(() => Alberi.generatePuzzle(3));
 });
+
+// --- Rätsel-IDs zum Teilen ---
+
+test('ein Rätsel hat eine feste ID (geteilte Links bleiben gültig)', () => {
+  // Diese ID darf sich nie ändern, sonst funktionieren alte Links nicht mehr.
+  assert.equal(Alberi.puzzleToId(PUZZLE), '52Cxr1dr7Y');
+});
+
+test('aus der ID entsteht wieder dasselbe Rätsel', () => {
+  const puzzle = Alberi.puzzleFromId('52Cxr1dr7Y');
+  assert.deepEqual(puzzle, {
+    size: 5,
+    regions: [
+      [0, 0, 0, 1, 1],
+      [0, 0, 0, 1, 1],
+      [2, 0, 3, 1, 4],
+      [2, 2, 2, 2, 4],
+      [2, 2, 2, 2, 4],
+    ],
+  });
+  assert.ok(Alberi.isSolved(puzzle, SOLUTION));
+});
+
+test('umbenannte Bereiche ergeben dieselbe ID', () => {
+  const swap = { 0: 4, 1: 3, 2: 2, 3: 1, 4: 0 };
+  const renamed = {
+    size: 5,
+    regions: PUZZLE.regions.map((row) => row.map((id) => swap[id])),
+  };
+  assert.equal(Alberi.puzzleToId(renamed), Alberi.puzzleToId(PUZZLE));
+});
+
+for (const size of [4, 5, 6, 7, 8, 9, 10]) {
+  test(`IDs von ${size}×${size}-Rätseln funktionieren hin und zurück`, () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const generated = Alberi.generatePuzzle(size, Alberi.createRng(seed));
+      const id = Alberi.puzzleToId(generated);
+      assert.match(id, /^[0-9a-zA-Z]+$/, 'nur Buchstaben und Ziffern (URL-sicher)');
+      const loaded = Alberi.puzzleFromId(id);
+      assert.ok(loaded, `ID ${id} wird gelesen`);
+      assert.equal(loaded.size, size);
+      assert.equal(Alberi.puzzleToId(loaded), id);
+      assert.ok(Alberi.isSolved(loaded, generated.solution), 'die Lösung passt weiterhin');
+    }
+  });
+}
+
+test('ungültige IDs werden abgelehnt', () => {
+  const invalid = [
+    undefined,
+    '',
+    '5',
+    '5-abc', // unerlaubte Zeichen
+    '3abc', // zu klein
+    'b0000', // zu groß (11)
+    '52Cxr1dr7Y0', // Zahl zu groß für ein 5×5-Feld
+    '52Cxr1dr7Z', // Feld beschädigt: Bereiche passen nicht mehr
+    '5dxPbmeCKi', // gültiges Feld, aber 7 Lösungen
+    '50', // nur ein Bereich
+  ];
+  for (const id of invalid) {
+    assert.equal(Alberi.puzzleFromId(id), null, `ID ${JSON.stringify(id)}`);
+  }
+});
