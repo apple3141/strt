@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seite nicht gefunden</title>
+  <script>
+    // GitHub Pages liefert nur echte Dateien aus. Für alle anderen Adressen
+    // zeigt es diese Seite. Rätsel-Links der Form …/alberi/<ID> werden hier
+    // an das Spiel weitergeleitet (…/alberi/?id=<ID>).
+    (function () {
+      var match = location.pathname.match(/^(.*\/alberi\/)([0-9a-zA-Z]+)\/?$/);
+      if (match) location.replace(match[1] + '?id=' + match[2]);
+    })();
+  </script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 640px;
+      margin: 3rem auto;
+      padding: 0 1rem;
+      color: #222;
+    }
+  </style>
+</head>
+<body>
+  <h1>Seite nicht gefunden</h1>
+  <p>Diese Adresse gibt es nicht. <a id="home" href="/">Zur Startseite</a></p>
+  <script>
+    // Startseite des Projekts: der erste Teil des Pfads (z. B. /strt/).
+    var first = location.pathname.split('/')[1];
+    if (first) document.getElementById('home').href = '/' + first + '/';
+  </script>
+</body>
+</html>

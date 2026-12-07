@@ -20,6 +20,12 @@ Zwei Bäume dürfen sich nicht berühren, auch nicht diagonal.
 - `alberi/alberi.js` – Spiellogik: Regeln prüfen, Rätsel lösen und neue, eindeutig lösbare Rätsel erzeugen
 - `alberi/tests/` – Unit-Tests für die Spiellogik
 
+Jedes Rätsel hat eine ID und ist unter `/alberi/<ID>` erreichbar, z. B.
+https://apple3141.github.io/strt/alberi/52Cxr1dr7Y. Die ID enthält das Rätsel selbst
+(Größe und Bereiche), daher bleiben geteilte Links auch nach Änderungen am Generator gültig.
+Da GitHub Pages nur vorhandene Dateien ausliefert, leitet `404.html` solche Adressen an
+`/alberi/?id=<ID>` weiter.
+
 ### Neues Spiel hinzufügen
 
 1. Ordner anlegen, z. B. `sudoku/`, mit einer eigenen `index.html`.
