@@ -3,36 +3,170 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>strt</title>
+  <title>Alberi</title>
   <style>
+    :root {
+      --cell: min(11vw, 52px);
+      --line: #333;
+    }
     body {
       font-family: system-ui, -apple-system, sans-serif;
       max-width: 640px;
-      margin: 4rem auto;
+      margin: 2rem auto;
       padding: 0 1rem;
-      line-height: 1.6;
+      line-height: 1.5;
       color: #222;
+      text-align: center;
     }
-    button {
+    h1 { margin-bottom: 0.25rem; }
+    .rules { margin-top: 0; color: #555; }
+    .controls {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin: 1rem 0;
+    }
+    button, select {
       font-size: 1rem;
-      padding: 0.5rem 1rem;
+      padding: 0.4rem 0.8rem;
       cursor: pointer;
     }
+    #board {
+      display: inline-grid;
+      border: 3px solid var(--line);
+      user-select: none;
+    }
+    .cell {
+      width: var(--cell);
+      height: var(--cell);
+      box-sizing: border-box;
+      border: 1px solid rgba(0, 0, 0, 0.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: calc(var(--cell) * 0.6);
+      cursor: pointer;
+      padding: 0;
+    }
+    .cell.border-top { border-top: 3px solid var(--line); }
+    .cell.border-left { border-left: 3px solid var(--line); }
+    .cell.mark::after { content: "•"; color: #555; font-size: 0.5em; }
+    .cell.tree::after { content: "🌳"; }
+    .cell.conflict { box-shadow: inset 0 0 0 3px #d00; }
+    #status { min-height: 1.5em; font-weight: bold; margin-top: 1rem; }
+    #status.solved { color: #1a7f37; }
+    .help { color: #666; font-size: 0.9rem; }
   </style>
 </head>
 <body>
-  <h1>Hallo Verena!</h1>
-  <p>Diese Seite wird mit GitHub Pages gehostet – nur HTML und JavaScript, kein Backend.</p>
+  <h1>Alberi</h1>
+  <p class="rules">
+    Pflanze in jede Zeile, jede Spalte und jeden farbigen Bereich genau einen Baum.
+    Bäume dürfen sich nicht berühren – auch nicht diagonal.
+  </p>
 
-  <button id="counter">Klicks: 0</button>
+  <div class="controls">
+    <label>
+      Größe
+      <select id="size">
+        <option value="5">5 × 5</option>
+        <option value="6">6 × 6</option>
+        <option value="7">7 × 7</option>
+        <option value="8" selected>8 × 8</option>
+        <option value="9">9 × 9</option>
+        <option value="10">10 × 10</option>
+      </select>
+    </label>
+    <button id="new">Neues Rätsel</button>
+    <button id="reset">Zurücksetzen</button>
+  </div>
 
+  <div id="board" role="grid" aria-label="Spielfeld"></div>
+  <p id="status" role="status"></p>
+  <p class="help">Tippen: leer → Punkt (hier kein Baum) → Baum → leer</p>
+
+  <script src="alberi.js"></script>
   <script>
-    let count = 0;
-    const button = document.getElementById('counter');
-    button.addEventListener('click', () => {
-      count++;
-      button.textContent = 'Klicks: ' + count;
+    const COLORS = [
+      '#f4b6b6', '#b6d7f4', '#c8e6b0', '#f9e2a6', '#d9c2ef',
+      '#f7c9a8', '#a8e6df', '#e8b9d9', '#d6d6a5', '#c4c9f2',
+    ];
+    const EMPTY = 0, MARK = 1, TREE = 2;
+
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const sizeEl = document.getElementById('size');
+
+    let puzzle;
+    let state;
+
+    function newPuzzle() {
+      puzzle = Alberi.generatePuzzle(Number(sizeEl.value));
+      reset();
+    }
+
+    function reset() {
+      state = puzzle.regions.map(row => row.map(() => EMPTY));
+      render();
+    }
+
+    function trees() {
+      const list = [];
+      state.forEach((row, r) => row.forEach((value, c) => {
+        if (value === TREE) list.push({ row: r, col: c });
+      }));
+      return list;
+    }
+
+    function render() {
+      const size = puzzle.size;
+      const placed = trees();
+      const conflicts = new Set(
+        Alberi.getConflicts(puzzle, placed).map(t => t.row + ',' + t.col)
+      );
+      const solved = Alberi.isSolved(puzzle, placed);
+
+      boardEl.style.gridTemplateColumns = `repeat(${size}, var(--cell))`;
+      boardEl.replaceChildren();
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const cell = document.createElement('button');
+          const region = puzzle.regions[r][c];
+          cell.className = 'cell';
+          cell.dataset.row = r;
+          cell.dataset.col = c;
+          cell.style.background = COLORS[region % COLORS.length];
+          if (r > 0 && puzzle.regions[r - 1][c] !== region) cell.classList.add('border-top');
+          if (c > 0 && puzzle.regions[r][c - 1] !== region) cell.classList.add('border-left');
+          if (state[r][c] === MARK) cell.classList.add('mark');
+          if (state[r][c] === TREE) cell.classList.add('tree');
+          if (conflicts.has(r + ',' + c)) cell.classList.add('conflict');
+          const label = ['leer', 'kein Baum', 'Baum'][state[r][c]];
+          cell.setAttribute('aria-label', `Zeile ${r + 1}, Spalte ${c + 1}: ${label}`);
+          boardEl.appendChild(cell);
+        }
+      }
+
+      statusEl.textContent = solved
+        ? 'Gelöst! 🎉'
+        : `${placed.length} von ${size} Bäumen gepflanzt`;
+      statusEl.className = solved ? 'solved' : '';
+    }
+
+    boardEl.addEventListener('click', event => {
+      const cell = event.target.closest('.cell');
+      if (!cell) return;
+      const r = Number(cell.dataset.row);
+      const c = Number(cell.dataset.col);
+      state[r][c] = (state[r][c] + 1) % 3;
+      render();
     });
+    document.getElementById('new').addEventListener('click', newPuzzle);
+    document.getElementById('reset').addEventListener('click', reset);
+    sizeEl.addEventListener('change', newPuzzle);
+
+    newPuzzle();
   </script>
 </body>
 </html>
