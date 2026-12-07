@@ -1,4 +1,4 @@
-// Unit-Tests für die Spiellogik. Ausführen mit: node --test
+// Unit tests for the game logic. Run with: node --test
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -6,8 +6,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const Straights = require('../straights.js');
 
-// Ein festes Rätsel (erzeugt mit generatePuzzle('medium', createRng(7))).
-// "##" = schwarz, "#1" = schwarz mit Ziffer 1, "." = leer, Ziffer = Vorgabe.
+// A fixed puzzle (generated with generatePuzzle('medium', createRng(7))).
+// "##" = black, "#1" = black with digit 1, "." = empty, digit = given.
 const ID = '9dihcCyrAFnbO4ScS86GFQzzIismurX6efeD5njK2HZcXcHDWZrASP3RBDM6';
 const LAYOUT = `
   ## . . . . 6 . . .
@@ -41,43 +41,43 @@ function parse(layout) {
 
 const PUZZLE = parse(LAYOUT);
 
-test('das Beispielrätsel hat genau eine Lösung', () => {
+test('the sample puzzle has exactly one solution', () => {
   assert.equal(Straights.countSolutions(PUZZLE, 10), 1);
   assert.deepEqual(Straights.solve(PUZZLE), SOLUTION);
 });
 
-test('die bekannte Lösung ist gültig', () => {
+test('the known solution is valid', () => {
   assert.deepEqual(Straights.getConflicts(PUZZLE, SOLUTION), []);
   assert.equal(Straights.isSolved(PUZZLE, SOLUTION), true);
 });
 
-test('das Beispielrätsel ist ohne Raten lösbar', () => {
+test('the sample puzzle can be solved without guessing', () => {
   assert.equal(Straights.solvableWithoutGuessing(PUZZLE), true);
 });
 
-test('unvollständiges Feld ist nicht gelöst und ohne Konflikte', () => {
+test('an incomplete board is not solved and has no conflicts', () => {
   const values = SOLUTION.slice();
   values[1] = 0;
   assert.equal(Straights.isSolved(PUZZLE, values), false);
   assert.deepEqual(Straights.getConflicts(PUZZLE, values), []);
 });
 
-test('doppelte Ziffern in einer Zeile sind ein Konflikt', () => {
+test('duplicate digits in a row are a conflict', () => {
   const values = new Array(81).fill(0);
-  values[1] = 6; // Zeile 0 enthält die Vorgabe 6 in Spalte 5
+  values[1] = 6; // row 0 has the given 6 in column 5
   values[5] = 6;
   assert.deepEqual(Straights.getConflicts(PUZZLE, values), [1, 5]);
 });
 
-test('Ziffern schwarzer Felder zählen für Zeile und Spalte mit', () => {
+test('digits in black cells count for their row and column', () => {
   const values = new Array(81).fill(0);
-  values[64] = 1; // Zeile 7 hat das schwarze Feld mit der 1 in Spalte 0
+  values[64] = 1; // row 7 has the black cell with the 1 in column 0
   assert.deepEqual(Straights.getConflicts(PUZZLE, values), [63, 64]);
 });
 
-test('ein voller Abschnitt ohne Straße ist ein Konflikt', () => {
+test('a full compartment that is not a straight is a conflict', () => {
   const black = new Array(81).fill(true);
-  black[0] = black[1] = black[2] = false; // ein waagerechter Abschnitt aus drei Feldern
+  black[0] = black[1] = black[2] = false; // a horizontal compartment of three cells
   const puzzle = { black, givens: new Array(81).fill(0) };
   const values = new Array(81).fill(0);
   values[0] = 1;
@@ -89,19 +89,19 @@ test('ein voller Abschnitt ohne Straße ist ein Konflikt', () => {
   assert.equal(Straights.isSolved(puzzle, values), true);
 });
 
-test('Abschnitte werden waagerecht und senkrecht erkannt', () => {
+test('compartments are found horizontally and vertically', () => {
   const black = new Array(81).fill(true);
   black[0] = black[1] = black[9] = false;
   const comps = Straights.getCompartments(black).map(c => c.cells);
   assert.deepEqual(comps, [[0, 1], [0, 9], [9], [1]]);
 });
 
-test('ein Rätsel ohne Lösung wird erkannt', () => {
+test('a puzzle without a solution is detected', () => {
   const black = new Array(81).fill(true);
   black[0] = black[1] = false;
   const givens = new Array(81).fill(0);
   givens[0] = 1;
-  givens[1] = 5; // 1 und 5 sind keine Straße
+  givens[1] = 5; // 1 and 5 are not a straight
   const puzzle = { black, givens };
   assert.equal(Straights.countSolutions(puzzle, 2), 0);
   assert.equal(Straights.solve(puzzle), null);
@@ -110,45 +110,45 @@ test('ein Rätsel ohne Lösung wird erkannt', () => {
 // --- Generator ---
 
 for (const difficulty of ['easy', 'medium', 'hard']) {
-  test(`Generator (${difficulty}) erzeugt eindeutig lösbare Rätsel`, () => {
+  test(`generator (${difficulty}) creates uniquely solvable puzzles`, () => {
     for (let seed = 1; seed <= 5; seed++) {
       const p = Straights.generatePuzzle(difficulty, Straights.createRng(seed));
       assert.equal(p.black.length, 81);
-      assert.equal(Straights.countSolutions(p, 2), 1, `Startwert ${seed}`);
-      assert.deepEqual(Straights.solve(p), p.solution, `Startwert ${seed}`);
-      assert.equal(Straights.isSolved(p, p.solution), true, `Startwert ${seed}`);
+      assert.equal(Straights.countSolutions(p, 2), 1, `seed ${seed}`);
+      assert.deepEqual(Straights.solve(p), p.solution, `seed ${seed}`);
+      assert.equal(Straights.isSolved(p, p.solution), true, `seed ${seed}`);
       if (difficulty !== 'hard') {
-        assert.equal(Straights.solvableWithoutGuessing(p), true, `Startwert ${seed}`);
+        assert.equal(Straights.solvableWithoutGuessing(p), true, `seed ${seed}`);
       }
-      // Muster der schwarzen Felder ist punktsymmetrisch.
+      // The pattern of black cells is point-symmetric.
       for (let i = 0; i < 81; i++) assert.equal(p.black[i], p.black[80 - i]);
     }
   });
 }
 
-test('leichte Rätsel haben mehr Vorgaben als mittlere', () => {
+test('easy puzzles have more givens than medium ones', () => {
   const count = p => p.givens.filter((g, i) => g && !p.black[i]).length;
   for (let seed = 1; seed <= 5; seed++) {
     const easy = Straights.generatePuzzle('easy', Straights.createRng(seed));
     const medium = Straights.generatePuzzle('medium', Straights.createRng(seed));
-    assert.ok(count(easy) > count(medium), `Startwert ${seed}`);
+    assert.ok(count(easy) > count(medium), `seed ${seed}`);
   }
 });
 
-test('Generator ist mit festem Startwert reproduzierbar', () => {
+test('the generator is reproducible with a fixed seed', () => {
   const a = Straights.generatePuzzle('medium', Straights.createRng(42));
   const b = Straights.generatePuzzle('medium', Straights.createRng(42));
   assert.deepEqual(a, b);
 });
 
-// --- Rätsel-IDs ---
+// --- Puzzle IDs ---
 
-test('ID des Beispielrätsels', () => {
+test('ID of the sample puzzle', () => {
   assert.equal(Straights.puzzleToId(PUZZLE), ID);
   assert.deepEqual(Straights.puzzleFromId(ID), PUZZLE);
 });
 
-test('erzeugte Rätsel überstehen den Weg über die ID', () => {
+test('generated puzzles round-trip through the ID', () => {
   for (let seed = 1; seed <= 10; seed++) {
     const p = Straights.generatePuzzle('medium', Straights.createRng(seed));
     const id = Straights.puzzleToId(p);
@@ -157,25 +157,25 @@ test('erzeugte Rätsel überstehen den Weg über die ID', () => {
   }
 });
 
-test('ungültige IDs werden abgelehnt', () => {
+test('invalid IDs are rejected', () => {
   const invalid = [
     undefined,
     '',
     '9',
-    '8' + ID.slice(1), // falsche Kennung
-    ID + 'x', // Zahl zu groß für ein 9×9-Feld
-    ID.replace('-', '').slice(0, 20), // abgeschnitten: Rätsel nicht mehr eindeutig
-    '9-abc', // unerlaubte Zeichen
-    '90', // leeres weißes Feld: viele Lösungen
+    '8' + ID.slice(1), // wrong prefix
+    ID + 'x', // number too large for a 9×9 board
+    ID.replace('-', '').slice(0, 20), // truncated: puzzle no longer unique
+    '9-abc', // invalid characters
+    '90', // empty white board: many solutions
   ];
   for (const id of invalid) {
     assert.equal(Straights.puzzleFromId(id), null, `ID ${JSON.stringify(id)}`);
   }
 });
 
-// --- Tipps ---
+// --- Hints ---
 
-/** Spielt ein Rätsel nur mit Tipps durch und zählt die verwendeten Techniken. */
+/** Plays a puzzle using hints only and counts the techniques used. */
 function playWithHints(puzzle) {
   const values = puzzle.givens.map((g, i) => (puzzle.black[i] ? 0 : g));
   const notes = new Array(81).fill(0);
@@ -189,10 +189,10 @@ function playWithHints(puzzle) {
     if (hint.place) values[hint.place.cell] = hint.place.digit;
     if (hint.eliminate) for (const e of hint.eliminate) notes[e.cell] = e.keep;
   }
-  throw new Error('Tipps kommen nicht zum Ende');
+  throw new Error('Hints never reach the end');
 }
 
-test('Tipps lösen leichte und mittlere Rätsel ohne Aufdecken', () => {
+test('hints solve easy and medium puzzles without revealing cells', () => {
   for (const difficulty of ['easy', 'medium']) {
     for (let seed = 1; seed <= 5; seed++) {
       const p = Straights.generatePuzzle(difficulty, Straights.createRng(seed));
@@ -203,14 +203,14 @@ test('Tipps lösen leichte und mittlere Rätsel ohne Aufdecken', () => {
   }
 });
 
-test('Tipps führen auch bei schweren Rätseln zur Lösung', () => {
+test('hints also lead to the solution for hard puzzles', () => {
   for (let seed = 1; seed <= 5; seed++) {
     const p = Straights.generatePuzzle('hard', Straights.createRng(seed));
     assert.equal(Straights.isSolved(p, playWithHints(p).values), true);
   }
 });
 
-test('Tipps streichen nie die richtige Ziffer und setzen nur richtige Ziffern', () => {
+test('hints never eliminate the correct digit and only place correct digits', () => {
   for (let seed = 1; seed <= 5; seed++) {
     const p = Straights.generatePuzzle('hard', Straights.createRng(seed));
     const values = p.givens.map((g, i) => (p.black[i] ? 0 : g));
@@ -230,7 +230,7 @@ test('Tipps streichen nie die richtige Ziffer und setzen nur richtige Ziffern', 
   }
 });
 
-test('Tipp erkennt eine falsche Ziffer', () => {
+test('hint detects a wrong digit', () => {
   const values = PUZZLE.givens.map((g, i) => (PUZZLE.black[i] ? 0 : g));
   values[1] = SOLUTION[1] === 1 ? 2 : 1;
   const hint = Straights.getHint(PUZZLE, values, new Array(81).fill(0));
@@ -238,7 +238,7 @@ test('Tipp erkennt eine falsche Ziffer', () => {
   assert.deepEqual(hint.clear, [1]);
 });
 
-test('Tipp erkennt Notizen ohne die richtige Ziffer', () => {
+test('hint detects notes without the correct digit', () => {
   const values = PUZZLE.givens.map((g, i) => (PUZZLE.black[i] ? 0 : g));
   const notes = new Array(81).fill(0);
   notes[1] = 1 << (SOLUTION[1] === 1 ? 2 : 1);
@@ -247,8 +247,8 @@ test('Tipp erkennt Notizen ohne die richtige Ziffer', () => {
   assert.deepEqual(hint.clearNotes, [1]);
 });
 
-test('Tipp: nur eine Ziffer möglich', () => {
-  // Alles ausgefüllt bis auf (R1, C3): Zeile 1 und Spalte 3 lassen nur die 5 übrig.
+test('hint: single candidate', () => {
+  // Everything filled except (R1, C3): row 1 and column 3 leave only the 5.
   const values = SOLUTION.map((d, i) => (PUZZLE.black[i] ? 0 : d));
   values[2] = 0;
   const hint = Straights.getHint(PUZZLE, values, new Array(81).fill(0));
@@ -261,8 +261,8 @@ test('Tipp: nur eine Ziffer möglich', () => {
   ]);
 });
 
-test('Tipp: Straße eingrenzen nennt die gestrichenen Ziffern', () => {
-  // Ein Abschnitt aus drei Feldern mit einer 7: nur Straßen 5–7, 6–8, 7–9 sind möglich.
+test('hint: narrowing the straight names the eliminated digits', () => {
+  // A compartment of three cells with a 7: only straights 5–7, 6–8, 7–9 are possible.
   const black = new Array(81).fill(true);
   black[0] = black[1] = black[2] = false;
   const puzzle = { black, givens: new Array(81).fill(0) };
@@ -271,19 +271,19 @@ test('Tipp: Straße eingrenzen nennt die gestrichenen Ziffern', () => {
   const hint = Straights.getHint(puzzle, values, new Array(81).fill(0), [7, 8, 9].concat(new Array(78).fill(0)));
   assert.equal(hint.technique, 'Narrowing the straight');
   assert.deepEqual(hint.eliminate.map(e => e.cell), [1, 2]);
-  for (const e of hint.eliminate) assert.equal(e.remove, 0b11110); // 1 bis 4
+  for (const e of hint.eliminate) assert.equal(e.remove, 0b11110); // 1 to 4
 });
 
-test('kein Tipp für ein gelöstes Rätsel', () => {
+test('no hint for a solved puzzle', () => {
   const values = SOLUTION.map((d, i) => (PUZZLE.black[i] ? 0 : d));
   assert.equal(Straights.getHint(PUZZLE, values, new Array(81).fill(0)), null);
 });
 
 // --- Browser-Cache ---
 
-test('index.html lädt straights.js mit aktueller Versionskennung', () => {
-  // Browser speichern straights.js zwischen. Ändert sich die Datei, muss sich die
-  // Kennung in index.html ändern, sonst läuft die neue Seite mit altem Skript.
+test('index.html loads straights.js with the current version tag', () => {
+  // Browsers cache straights.js. When the file changes, the tag in index.html must
+  // change too, otherwise the new page runs with the old script.
   const dir = path.join(__dirname, '..');
   const hash = crypto
     .createHash('sha256')
@@ -293,13 +293,13 @@ test('index.html lädt straights.js mit aktueller Versionskennung', () => {
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   assert.ok(
     html.includes(`<script src="straights.js?v=${hash}"></script>`),
-    `In straights/index.html muss stehen: <script src="straights.js?v=${hash}"></script>`
+    `straights/index.html must contain: <script src="straights.js?v=${hash}"></script>`
   );
 });
 
-// --- Zeitanzeige ---
+// --- Timer display ---
 
-test('Dauer wird als m:ss bzw. h:mm:ss angezeigt', () => {
+test('durations are shown as m:ss or h:mm:ss', () => {
   assert.equal(Straights.formatDuration(0), '0:00');
   assert.equal(Straights.formatDuration(65 * 1000), '1:05');
   assert.equal(Straights.formatDuration(3600 * 1000), '1:00:00');
