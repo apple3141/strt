@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -88,16 +88,16 @@
   </style>
 </head>
 <body>
-  <a class="back" href="../">← Alle Spiele</a>
+  <a class="back" href="../">← All games</a>
   <h1>Alberi</h1>
   <p class="rules">
-    Pflanze in jede Zeile, jede Spalte und jeden farbigen Bereich genau einen Baum.
-    Bäume dürfen sich nicht berühren – auch nicht diagonal.
+    Plant exactly one tree in every row, every column and every coloured region.
+    Trees must not touch – not even diagonally.
   </p>
 
   <div class="controls">
     <label>
-      Größe
+      Size
       <select id="size">
         <option value="5">5 × 5</option>
         <option value="6">6 × 6</option>
@@ -107,21 +107,21 @@
         <option value="10">10 × 10</option>
       </select>
     </label>
-    <button id="new">Neues Rätsel</button>
-    <button id="reset">Zurücksetzen</button>
+    <button id="new">New puzzle</button>
+    <button id="reset">Reset</button>
   </div>
 
   <p id="message" role="alert"></p>
-  <p id="timer" aria-label="Zeit">⏱ 0:00</p>
-  <div id="board" role="grid" aria-label="Spielfeld"></div>
+  <p id="timer" aria-label="Time">⏱ 0:00</p>
+  <div id="board" role="grid" aria-label="Board"></div>
   <p id="status" role="status"></p>
-  <p class="help">Tippen: leer → Punkt (hier kein Baum) → Baum → leer</p>
+  <p class="help">Tap: empty → dot (no tree here) → tree → empty</p>
 
   <section class="share">
-    <h2>Rätsel teilen</h2>
+    <h2>Share this puzzle</h2>
     <div class="share-row">
-      <input id="share-link" type="text" readonly aria-label="Link zu diesem Rätsel">
-      <button id="copy">Link kopieren</button>
+      <input id="share-link" type="text" readonly aria-label="Link to this puzzle">
+      <button id="copy">Copy link</button>
     </div>
   </section>
 
@@ -199,7 +199,7 @@
       puzzleId = id;
       sizeEl.value = String(puzzle.size);
       shareEl.value = location.origin + gameBase + id;
-      copyEl.textContent = 'Link kopieren';
+      copyEl.textContent = 'Copy link';
       const url = gameBase + id;
       if (addToHistory) history.pushState(null, '', url);
       else history.replaceState(null, '', url);
@@ -219,7 +219,7 @@
         showPuzzle(id, false);
         return;
       }
-      if (id) messageEl.textContent = 'Dieser Rätsel-Link ist ungültig. Hier ist ein neues Rätsel.';
+      if (id) messageEl.textContent = 'This puzzle link is invalid. Here is a new puzzle.';
       const generated = Alberi.generatePuzzle(Number(sizeEl.value));
       showPuzzle(Alberi.puzzleToId(generated), false);
     }
@@ -232,7 +232,7 @@
         shareEl.select();
         document.execCommand('copy');
       }
-      copyEl.textContent = 'Kopiert ✓';
+      copyEl.textContent = 'Copied ✓';
     }
 
     function reset() {
@@ -273,15 +273,15 @@
           if (state[r][c] === MARK) cell.classList.add('mark');
           if (state[r][c] === TREE) cell.classList.add('tree');
           if (conflicts.has(r + ',' + c)) cell.classList.add('conflict');
-          const label = ['leer', 'kein Baum', 'Baum'][state[r][c]];
-          cell.setAttribute('aria-label', `Zeile ${r + 1}, Spalte ${c + 1}: ${label}`);
+          const label = ['empty', 'no tree', 'tree'][state[r][c]];
+          cell.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ${label}`);
           boardEl.appendChild(cell);
         }
       }
 
       statusEl.textContent = solved
-        ? `Gelöst in ${Alberi.formatDuration(elapsed())}! 🎉`
-        : `${placed.length} von ${size} Bäumen gepflanzt`;
+        ? `Solved in ${Alberi.formatDuration(elapsed())}! 🎉`
+        : `${placed.length} of ${size} trees planted`;
       statusEl.className = solved ? 'solved' : '';
     }
 
