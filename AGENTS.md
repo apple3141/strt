@@ -31,6 +31,12 @@ Hinweise zur Vorschau, die man dem Nutzer bei Bedarf mitgibt:
 - raw.githack.com speichert Dateien kurz zwischen; nach einem neuen Push kann die Vorschau einige
   Minuten lang noch den alten Stand zeigen.
 
+## Sprache im Code
+
+Der gesamte Code wird auf Englisch geschrieben: Bezeichner, Kommentare, Testnamen und
+Fehlermeldungen im Code. Die Sprache der Texte, die Spieler sehen, legt jedes Spiel selbst fest
+(z. B. Alberi deutsch, Straights englisch).
+
 ## Vor jedem Push
 
 - `node --test` muss ohne Fehler durchlaufen.
