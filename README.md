@@ -26,6 +26,10 @@ https://apple3141.github.io/strt/alberi/52Cxr1dr7Y. Die ID enthält das Rätsel 
 Da GitHub Pages nur vorhandene Dateien ausliefert, leitet `404.html` solche Adressen an
 `/alberi/?id=<ID>` weiter.
 
+`alberi/index.html` lädt das Skript als `alberi.js?v=<Kennung>`, damit Browser nach einer Änderung
+nicht die alte, zwischengespeicherte Version verwenden. Nach jeder Änderung an `alberi.js` muss die
+Kennung angepasst werden – ein Test prüft das und nennt bei Fehlern die richtige Zeile.
+
 ### Neues Spiel hinzufügen
 
 1. Ordner anlegen, z. B. `sudoku/`, mit einer eigenen `index.html`.

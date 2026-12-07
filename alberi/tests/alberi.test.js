@@ -166,3 +166,24 @@ test('ungültige IDs werden abgelehnt', () => {
     assert.equal(Alberi.puzzleFromId(id), null, `ID ${JSON.stringify(id)}`);
   }
 });
+
+// --- Browser-Cache ---
+
+test('index.html lädt alberi.js mit aktueller Versionskennung', () => {
+  // Browser speichern alberi.js zwischen. Ändert sich die Datei, muss sich die
+  // Kennung in index.html ändern, sonst läuft die neue Seite mit altem Skript.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const crypto = require('node:crypto');
+  const dir = path.join(__dirname, '..');
+  const hash = crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(path.join(dir, 'alberi.js')))
+    .digest('hex')
+    .slice(0, 10);
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  assert.ok(
+    html.includes(`<script src="alberi.js?v=${hash}"></script>`),
+    `In alberi/index.html muss stehen: <script src="alberi.js?v=${hash}"></script>`
+  );
+});
