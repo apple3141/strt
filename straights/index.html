@@ -118,6 +118,14 @@
     #status { min-height: 1.5em; font-weight: bold; margin-top: 1rem; }
     #status.solved { color: #1a7f37; }
     .help { color: #666; font-size: 0.9rem; }
+    #position { max-width: 360px; margin: 0.75rem auto 0; font-size: 0.9rem; color: #444; }
+    #position[hidden] { display: none; }
+    .position-bar { height: 0.45rem; background: #eee; border-radius: 3px; margin-top: 0.25rem; overflow: hidden; }
+    #position-fill { height: 100%; width: 0; border-radius: 3px; transition: width 0.2s; }
+    #position-fill.easy { background: #4caf50; }
+    #position-fill.medium { background: #e0a800; }
+    #position-fill.hard { background: #e8710a; }
+    #position-fill.very-hard { background: #d32f2f; }
     #message { color: #b35900; }
     #message:empty { display: none; }
     .rating {
@@ -207,6 +215,11 @@
     <button id="undo" class="wide" style="grid-column: span 2">↶ Undo</button>
   </div>
 
+  <div id="position" aria-live="polite" title="Available hints relative to the open cells: close to 1 is easy, a small value is a hard spot">
+    <div id="position-text"></div>
+    <div class="position-bar"><div id="position-fill"></div></div>
+  </div>
+
   <section id="hint" hidden aria-live="polite">
     <h2 id="hint-title"></h2>
     <ul id="hint-text"></ul>
@@ -233,14 +246,17 @@
       <p class="rating-note">
         The puzzle is solved from the start using the hint techniques, always applying the simplest
         available hint. For every step the table shows how many hints were available in that position –
-        many hints mean there is a lot to find, few hints mean a narrow spot that is hard to spot.
-        Narrow spots – at most two available hints while at least 10 cells are still open – are marked red.
+        The number of hints is compared with the number of open cells: a ratio close to 1 means almost
+        every open cell can be advanced (easy spot), a small ratio means only few deductions exist among
+        many open cells (hard spot). Narrow spots – a ratio below 0.1 – are marked red.
+        The same ratio is shown live below the digit pad for the current position:
+        from 0.5 <b>Easy</b>, from 0.2 <b>Medium</b>, from 0.1 <b>Hard</b>, below that <b>Very hard</b>.
       </p>
       <p class="rating-note" id="rating-levels"></p>
       <p class="rating-note">
-        Verdict: <b>Easy</b> – only level 1–2 techniques and at most two narrow spots;
-        <b>Medium</b> – level 3–4 techniques or 3–9 narrow spots;
-        <b>Hard</b> – level 5 or higher, or 10 or more narrow spots;
+        Verdict: <b>Easy</b> – only level 1–2 techniques and the ratio never drops below 0.3;
+        <b>Medium</b> – level 3–4 techniques or a lowest ratio below 0.3;
+        <b>Hard</b> – level 5 or higher, or at least 3 narrow spots;
         <b>Beyond the hint techniques</b> – at some point no technique applies and a cell has to be revealed.
       </p>
       <div class="table-wrap">
@@ -252,6 +268,7 @@
               <th>Applied hint</th>
               <th>Level</th>
               <th>Hints available</th>
+              <th>Hints per open cell</th>
               <th></th>
               <th>Simplest</th>
               <th>Available by level</th>
@@ -271,7 +288,7 @@
     </div>
   </section>
 
-  <script src="straights.js?v=e305252907"></script>
+  <script src="straights.js?v=76799e79f8"></script>
   <script>
     const N = 9;
     const boardEl = document.getElementById('board');
@@ -483,6 +500,7 @@
       statusEl.className = solved ? 'solved' : '';
       notesToggleEl.setAttribute('aria-pressed', String(notesMode));
       renderHint();
+      renderPosition();
     }
 
     function renderHint() {
@@ -537,6 +555,24 @@
       }, 20);
     }
 
+    // Live difficulty of the current position: available hints relative to the open cells.
+    function renderPosition() {
+      const box = document.getElementById('position');
+      const pos = Straights.assessPosition(puzzle, values, notes);
+      if (!pos.openCells) {
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      const s = pos.options === 1 ? '' : 's';
+      let text = `Current position: ${pos.label} – ${pos.options} hint${s} for ${pos.openCells} open cells (${pos.ratio.toFixed(2)})`;
+      if (pos.simplest) text += ` · simplest: ${pos.simplest.technique} (level ${pos.simplest.level})`;
+      document.getElementById('position-text').textContent = text;
+      const fill = document.getElementById('position-fill');
+      fill.style.width = Math.max(2, 100 * pos.ratio) + '%';
+      fill.className = pos.label.toLowerCase().replace(/\s+/g, '-');
+    }
+
     function renderRating(rating) {
       const summary = rating.summary;
       document.getElementById('rating').hidden = false;
@@ -548,10 +584,11 @@
         items.push(`Hardest technique: ${summary.hardest.technique} (level ${summary.hardest.level}) at step ${summary.hardest.step}`);
       }
       if (summary.narrowest) {
-        const s = summary.narrowest.options === 1 ? '' : 's';
-        items.push(`Narrowest spot: only ${summary.narrowest.options} hint${s} available (step ${summary.narrowest.step})`);
+        const n = summary.narrowest;
+        const s = n.options === 1 ? '' : 's';
+        items.push(`Narrowest spot: ${n.options} hint${s} for ${n.openCells} open cells, ratio ${n.ratio.toFixed(2)} (step ${n.step})`);
       }
-      items.push(`Narrow spots (at most two hints available, at least 10 open cells): ${summary.narrowSteps}`);
+      items.push(`Narrow spots (ratio below 0.1): ${summary.narrowSteps}`);
       if (summary.reveals) items.push(`Cells that had to be revealed (no technique applies): ${summary.reveals}`);
       document.getElementById('rating-summary').replaceChildren(...items.map(text => {
         const li = document.createElement('li');
@@ -561,7 +598,6 @@
       document.getElementById('rating-levels').textContent =
         'Levels: ' + Straights.TECHNIQUES.map(t => `${t.level} = ${t.name}`).join(', ') + ', 10 = revealed cell.';
 
-      const max = Math.max(1, ...rating.steps.map(step => step.options));
       const levelOf = Object.fromEntries(Straights.TECHNIQUES.map(t => [t.name, t.level]));
       const rows = rating.steps.map((step, index) => {
         const tr = document.createElement('tr');
@@ -569,7 +605,7 @@
         else if (step.narrow) tr.className = 'narrow';
         const bar = document.createElement('div');
         bar.className = 'bar';
-        bar.style.width = (100 * step.options / max) + '%';
+        bar.style.width = (100 * step.ratio) + '%';
         // Available hints grouped by level ("L1 1 · L2 4"); the full names are in the tooltip.
         const byLevel = {};
         for (const [name, count] of Object.entries(step.techniques)) {
@@ -584,6 +620,7 @@
           [step.technique],
           [String(step.level), 'num'],
           [String(step.options), 'num'],
+          [step.ratio.toFixed(2), 'num'],
           [bar],
           [String(step.simplestOptions), 'num'],
           [techniques, 'techs'],
