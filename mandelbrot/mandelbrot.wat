@@ -37,6 +37,8 @@
     (local $x2 f64) (local $y2 f64) ;; x², y²
     (local $q f64) (local $t f64)
     (local $i i32)
+    (local $ox f64) (local $oy f64)          ;; saved z for the cycle check
+    (local $steps i32) (local $window i32)
 
     ;; Quick test 1: is c inside the large heart shape (cardioid)?
     ;; q = (cx - 1/4)² + cy²;  inside if q·(q + cx - 1/4) <= cy²/4
@@ -54,6 +56,16 @@
       (then (return (f64.const -1))))
 
     ;; The actual iteration: z ← z² + c, until |z| > 16 or maxIter is reached.
+    ;;
+    ;; Cycle check (Brent's method): points inside the set usually end up in a
+    ;; cycle that repeats exactly in floating point. z is saved at the end of
+    ;; windows of growing length; if z ever equals the saved value again, the
+    ;; point can never escape and the loop stops early instead of running all
+    ;; maxIter iterations. Points that escape never repeat, so they are unaffected.
+    (local.set $ox (f64.const 0))
+    (local.set $oy (f64.const 0))
+    (local.set $steps (i32.const 0))
+    (local.set $window (i32.const 8))
     (local.set $x (f64.const 0))
     (local.set $y (f64.const 0))
     (local.set $x2 (f64.const 0))
@@ -71,6 +83,17 @@
         (local.set $x2 (f64.mul (local.get $x) (local.get $x)))
         (local.set $y2 (f64.mul (local.get $y) (local.get $y)))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        ;; back at a saved value → periodic, inside the set
+        (if (i32.and (f64.eq (local.get $x) (local.get $ox))
+                     (f64.eq (local.get $y) (local.get $oy)))
+          (then (return (f64.const -1))))
+        (local.set $steps (i32.add (local.get $steps) (i32.const 1)))
+        (if (i32.gt_s (local.get $steps) (local.get $window))
+          (then
+            (local.set $steps (i32.const 0))
+            (local.set $window (i32.shl (local.get $window) (i32.const 1)))
+            (local.set $ox (local.get $x))
+            (local.set $oy (local.get $y))))
         (br $iterate)))
 
     (if (i32.ge_s (local.get $i) (local.get $maxIter))

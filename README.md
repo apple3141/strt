@@ -64,10 +64,16 @@ Kein Rätsel, sondern eine Grafik zum Erkunden: die Mandelbrot-Menge, in die man
 die man verschieben kann (Maus, Touch, Tastatur). Gerechnet wird mit WebAssembly; zum Vergleich lässt
 sich auf denselben Algorithmus in JavaScript umschalten.
 
-- `mandelbrot/index.html` – Anzeige und Bedienung, berechnet das Bild in Streifen
+- `mandelbrot/index.html` – Anzeige und Bedienung (auch Vollbild), verteilt die Arbeit auf Web Worker und hält berechnete Kacheln im Zwischenspeicher
 - `mandelbrot/mandelbrot.wat` – Rechenkern im WebAssembly-Textformat, von Hand geschrieben und kommentiert
 - `mandelbrot/mandelbrot.wasm` – daraus übersetzte Binärdatei, die der Browser lädt
-- `mandelbrot/mandelbrot.js` – Laden des Wasm-Moduls, Farbpalette, Ansicht/Zoom und derselbe Algorithmus in JavaScript
+- `mandelbrot/mandelbrot.js` – Laden des Wasm-Moduls, Farbpalette, Ansicht/Zoom, Kachel-Raster und derselbe Algorithmus
+  in JavaScript; als Web Worker gestartet, berechnet dieselbe Datei einzelne Kacheln
+
+Das Bild besteht wie eine Online-Karte aus Kacheln von 128 × 128 Pixeln, mit eigenem Raster je Zoomstufe
+(vier Stufen pro Verdopplung). Mehrere Web Worker (einer pro Prozessorkern) berechnen sie parallel. Fertige
+Kacheln bleiben im Zwischenspeicher: Beim Verschieben werden nur neue Ränder berechnet, beim Zurückzoomen
+nichts, und während des Zoomens stehen Kacheln anderer Stufen als Vorschau ein.
 - `mandelbrot/tests/` – Unit-Tests (u. a.: Wasm und JavaScript liefern exakt dasselbe Bild)
 
 Nach einer Änderung an `mandelbrot.wat` neu übersetzen (benötigt das npm-Paket `wabt`):

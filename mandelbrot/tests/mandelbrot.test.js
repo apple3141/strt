@@ -124,3 +124,84 @@ test('mandelbrot.js loads mandelbrot.wasm with the current version tag', () => {
     `mandelbrot/mandelbrot.js must contain: const WASM_VERSION = '${hash}';`
   );
 });
+
+// --- Cycle check ---
+
+// Plain escape time without the cycle check and the quick tests, as a reference.
+function naiveEscape(cx, cy, maxIter) {
+  let x = 0;
+  let y = 0;
+  let i = 0;
+  while (x * x + y * y <= 256 && i < maxIter) {
+    const t = x * x - y * y + cx;
+    y = 2 * x * y + cy;
+    x = t;
+    i++;
+  }
+  return i >= maxIter ? -1 : i;
+}
+
+test('the cycle check does not change which points escape', async () => {
+  const wasm = await loadWasm();
+  for (let i = 0; i < 4000; i++) {
+    const x = -2.1 + (i % 80) * 0.034 + 0.0011;
+    const y = -1.2 + Math.floor(i / 80) * 0.048 + 0.0003;
+    const inside = naiveEscape(x, y, 2000) < 0;
+    assert.equal(M.escape(x, y, 2000) < 0, inside, `${x} ${y}`);
+    assert.equal(wasm.escape(x, y, 2000) < 0, inside, `${x} ${y}`);
+  }
+});
+
+// --- Tiles ---
+
+test('the level for a scale has pixels no larger than the screen pixels', () => {
+  for (const scale of [0.01, 0.0035, 1e-5, 3.3e-9, 1e-15]) {
+    const level = M.levelFor(scale);
+    assert.ok(M.levelStep(level) <= scale * (1 + 1e-12), `${scale}`);
+    assert.ok(M.levelStep(level - 1) > scale, `${scale}`);
+  }
+  assert.equal(M.levelStep(0), 1 / 256);
+  assert.equal(M.levelStep(4), 1 / 512);
+});
+
+test('visible tiles cover the whole view', () => {
+  const view = { cx: -0.7453, cy: -0.1127, scale: 2.1e-6 };
+  const level = M.levelFor(view.scale);
+  const r = M.visibleTiles(view, 1000, 700, level);
+  const first = M.tileRect(view, 1000, 700, level, r.ix0, r.iy0);
+  const last = M.tileRect(view, 1000, 700, level, r.ix1, r.iy1);
+  assert.ok(first.x <= 0 && first.y <= 0);
+  assert.ok(last.x + last.w >= 1000 && last.y + last.h >= 700);
+});
+
+test('neighboring tiles meet without gaps or overlaps', () => {
+  const view = { cx: 0.2822, cy: -0.0101, scale: 3.7e-7 };
+  const level = M.levelFor(view.scale);
+  for (let ix = 10; ix < 20; ix++) {
+    const a = M.tileRect(view, 800, 600, level, ix, 5);
+    const b = M.tileRect(view, 800, 600, level, ix + 1, 5);
+    assert.equal(a.x + a.w, b.x);
+    assert.equal(a.y, b.y);
+  }
+});
+
+test('a tile looks the same from WebAssembly and JavaScript', async () => {
+  const wasm = await loadWasm();
+  const palette = M.makePalette();
+  M.ensureMemory(wasm.memory, M.TILE_SIZE, M.TILE_SIZE);
+  new Uint32Array(wasm.memory.buffer, 0, M.PALETTE_SIZE).set(palette);
+  const jsMem = new Uint32Array(M.IMAGE_OFFSET / 4 + M.TILE_SIZE * M.TILE_SIZE);
+  jsMem.set(palette);
+  const level = M.levelFor(1e-4);
+  const ix = Math.floor(-0.75 / (M.TILE_SIZE * M.levelStep(level)));
+  const iy = Math.floor(0.1 / (M.TILE_SIZE * M.levelStep(level)));
+  const a = M.renderTile(wasm, null, level, ix, iy, 800, 24);
+  const b = M.renderTile(null, jsMem, level, ix, iy, 800, 24);
+  assert.equal(a.length, M.TILE_SIZE * M.TILE_SIZE);
+  assert.deepEqual(a, b);
+});
+
+test('the iteration count grows with the level', () => {
+  assert.ok(M.levelIterations(40) > M.levelIterations(20));
+  assert.ok(M.levelIterations(-10) >= 200);
+});
