@@ -167,7 +167,7 @@ test('invalid IDs are rejected', () => {
   }
 });
 
-// --- Browser-Cache ---
+// --- Browser cache ---
 
 test('index.html loads alberi.js with the current version tag', () => {
   // Browsers cache alberi.js. When the file changes, the tag in index.html must

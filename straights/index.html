@@ -12,6 +12,7 @@
       --given: #111;
       --entry: #1b5fc1;
       --bad: #d00;
+      --region: #3346d3;
     }
     body {
       font-family: system-ui, -apple-system, sans-serif;
@@ -61,6 +62,8 @@
       font-family: inherit;
     }
     .cell.given { color: var(--given); font-weight: bold; }
+    .cell.region-top { border-top: 4px solid var(--region); }
+    .cell.region-left { border-left: 4px solid var(--region); }
     .cell.black { background: var(--black); color: #fff; font-weight: bold; cursor: default; }
     .cell.peer { background: #eef3fb; }
     .cell.same { background: #d6e4f7; }
@@ -140,9 +143,18 @@
     column – including the digits in black cells. Every unbroken run of white cells
     (horizontal or vertical) forms a straight: consecutive digits without gaps, in any
     order, e.g. 4-2-5-3.
+    <span id="jigsaw-rule">In the jigsaw variant, the board is also divided into 9 regions with
+    blue borders, and no digit may appear twice in a region either.</span>
   </p>
 
   <div class="controls">
+    <label>
+      Variant
+      <select id="variant">
+        <option value="jigsaw" selected>Jigsaw</option>
+        <option value="classic">Classic</option>
+      </select>
+    </label>
     <label>
       Difficulty
       <select id="difficulty">
@@ -199,12 +211,13 @@
     </div>
   </section>
 
-  <script src="straights.js?v=8423484767"></script>
+  <script src="straights.js?v=273eded0df"></script>
   <script>
     const N = 9;
     const boardEl = document.getElementById('board');
     const statusEl = document.getElementById('status');
     const difficultyEl = document.getElementById('difficulty');
+    const variantEl = document.getElementById('variant');
     const messageEl = document.getElementById('message');
     const shareEl = document.getElementById('share-link');
     const copyEl = document.getElementById('copy');
@@ -269,6 +282,8 @@
     function showPuzzle(p, id, addToHistory) {
       puzzle = p;
       solution = null;
+      variantEl.value = p.regions ? 'jigsaw' : 'classic';
+      document.getElementById('jigsaw-rule').hidden = !p.regions;
       shareEl.value = location.origin + gameBase + id;
       copyEl.textContent = 'Copy link';
       const url = gameBase + id;
@@ -277,9 +292,13 @@
       reset();
     }
 
+    function generate() {
+      return Straights.generatePuzzle(difficultyEl.value, Math.random, { jigsaw: variantEl.value === 'jigsaw' });
+    }
+
     function newPuzzle() {
       messageEl.textContent = '';
-      const generated = Straights.generatePuzzle(difficultyEl.value);
+      const generated = generate();
       showPuzzle(generated, Straights.puzzleToId(generated), true);
     }
 
@@ -292,7 +311,7 @@
         return;
       }
       if (id) messageEl.textContent = 'This puzzle link is invalid. Here is a new puzzle.';
-      const generated = Straights.generatePuzzle(difficultyEl.value);
+      const generated = generate();
       showPuzzle(generated, Straights.puzzleToId(generated), false);
     }
 
@@ -354,10 +373,14 @@
         const d = digitAt(i);
         if (puzzle.black[i]) cell.classList.add('black');
         else if (puzzle.givens[i]) cell.classList.add('given');
+        if (puzzle.regions) {
+          if (r > 0 && puzzle.regions[i - N] !== puzzle.regions[i]) cell.classList.add('region-top');
+          if (c > 0 && puzzle.regions[i - 1] !== puzzle.regions[i]) cell.classList.add('region-left');
+        }
         if (!solved) {
           if (i === selected) cell.classList.add('selected');
           else if (selDigit && d === selDigit) cell.classList.add('same');
-          else if (r === selRow || c === selCol) cell.classList.add('peer');
+          else if (r === selRow || c === selCol || sameRegion(i, selected)) cell.classList.add('peer');
         }
         if (d && isDuplicate(i)) cell.classList.add('conflict');
         if (badStraight.has(i)) cell.classList.add('badstraight');
@@ -439,7 +462,11 @@
       render();
     }
 
-    // Does the digit in cell i appear again in the same row or column?
+    function sameRegion(a, b) {
+      return Boolean(puzzle.regions) && b !== null && puzzle.regions[a] === puzzle.regions[b];
+    }
+
+    // Does the digit in cell i appear again in the same row, column or region?
     function isDuplicate(i) {
       const d = digitAt(i);
       const r = Math.floor(i / N);
@@ -449,6 +476,9 @@
         const b = k * N + c;
         if (a !== i && digitAt(a) === d) return true;
         if (b !== i && digitAt(b) === d) return true;
+      }
+      for (let j = 0; j < N * N; j++) {
+        if (j !== i && sameRegion(i, j) && digitAt(j) === d) return true;
       }
       return false;
     }
@@ -481,7 +511,7 @@
       render();
     }
 
-    // Enter a digit and remove it from the notes in its row and column.
+    // Enter a digit and remove it from the notes in its row, column and region.
     function setValue(i, digit) {
       values[i] = digit;
       const r = Math.floor(i / N);
@@ -489,6 +519,9 @@
       for (let k = 0; k < N; k++) {
         notes[r * N + k] &= ~(1 << digit);
         notes[k * N + c] &= ~(1 << digit);
+      }
+      for (let j = 0; j < N * N; j++) {
+        if (sameRegion(i, j)) notes[j] &= ~(1 << digit);
       }
     }
 
@@ -522,7 +555,7 @@
     });
 
     document.addEventListener('keydown', event => {
-      if (event.target === shareEl || event.target === difficultyEl) return;
+      if (event.target === shareEl || event.target === difficultyEl || event.target === variantEl) return;
       const key = event.key;
       if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'z') {
         event.preventDefault();
@@ -555,6 +588,7 @@
     document.getElementById('new').addEventListener('click', newPuzzle);
     document.getElementById('reset').addEventListener('click', reset);
     difficultyEl.addEventListener('change', newPuzzle);
+    variantEl.addEventListener('change', newPuzzle);
     copyEl.addEventListener('click', copyLink);
     shareEl.addEventListener('focus', () => shareEl.select());
     window.addEventListener('popstate', loadFromLocation);

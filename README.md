@@ -1,110 +1,112 @@
 # strt
 
-Kleine Spiele, die komplett im Browser laufen (nur HTML und JavaScript, kein Backend).
+Small games that run entirely in the browser (HTML and JavaScript only, no backend).
 
-Startseite: https://apple3141.github.io/strt/
+Start page: https://apple3141.github.io/strt/
 
-## Aufbau
+## Structure
 
-Jedes Spiel liegt in einem eigenen Ordner und ist unter `/<ordner>/` erreichbar.
-`index.html` im Hauptordner ist die Startseite mit Links auf alle Spiele.
+Each game lives in its own folder and is served at `/<folder>/`.
+`index.html` in the root folder is the start page with links to all games.
 
 ### Alberi (`alberi/`)
 
 https://apple3141.github.io/strt/alberi/
 
-Pflanze in jede Zeile, jede Spalte und jeden farbigen Bereich genau einen Baum.
-Zwei Bäume dürfen sich nicht berühren, auch nicht diagonal.
+Plant exactly one tree in every row, every column and every coloured region.
+Two trees must not touch, not even diagonally.
 
-- `alberi/index.html` – Spielfeld und Bedienung
-- `alberi/alberi.js` – Spiellogik: Regeln prüfen, Rätsel lösen und neue, eindeutig lösbare Rätsel erzeugen
-- `alberi/tests/` – Unit-Tests für die Spiellogik
+- `alberi/index.html` – board and controls
+- `alberi/alberi.js` – game logic: checks the rules, solves puzzles and generates new puzzles with exactly one solution
+- `alberi/tests/` – unit tests for the game logic
 
-Jedes Rätsel hat eine ID und ist unter `/alberi/<ID>` erreichbar, z. B.
-https://apple3141.github.io/strt/alberi/52Cxr1dr7Y. Die ID enthält das Rätsel selbst
-(Größe und Bereiche), daher bleiben geteilte Links auch nach Änderungen am Generator gültig.
-Da GitHub Pages nur vorhandene Dateien ausliefert, leitet `404.html` solche Adressen an
-`/alberi/?id=<ID>` weiter.
+Every puzzle has an ID and is available at `/alberi/<ID>`, e.g.
+https://apple3141.github.io/strt/alberi/52Cxr1dr7Y. The ID contains the puzzle itself
+(size and regions), so shared links stay valid even after changes to the generator.
+Since GitHub Pages only serves existing files, `404.html` redirects such addresses to
+`/alberi/?id=<ID>`.
 
-`alberi/index.html` lädt das Skript als `alberi.js?v=<Kennung>`, damit Browser nach einer Änderung
-nicht die alte, zwischengespeicherte Version verwenden. Nach jeder Änderung an `alberi.js` muss die
-Kennung angepasst werden – ein Test prüft das und nennt bei Fehlern die richtige Zeile.
+`alberi/index.html` loads the script as `alberi.js?v=<tag>`, so browsers do not keep using an old,
+cached version after a change. The tag must be updated after every change to `alberi.js` – a test
+checks this and names the correct line if it is wrong.
 
 ### Straights (`straights/`)
 
 https://apple3141.github.io/strt/straights/
 
-Zahlenrätsel auf einem 9×9-Feld mit weißen und schwarzen Feldern. Jedes weiße Feld bekommt eine
-Ziffer von 1 bis 9, keine Ziffer steht doppelt in einer Zeile oder Spalte (auch nicht in schwarzen
-Feldern mit Ziffer). Jede zusammenhängende waagerechte oder senkrechte Reihe weißer Felder bildet
-eine Straße: lückenlos aufeinanderfolgende Ziffern in beliebiger Reihenfolge.
+Number puzzle on a 9×9 board with white and black cells. Every white cell gets a digit from 1 to 9;
+no digit appears twice in a row or column (including black cells that show a digit). Every unbroken
+horizontal or vertical run of white cells forms a straight: consecutive digits without gaps, in any
+order.
 
-Die Oberfläche von Straights ist englisch (im Gegensatz zum Rest der Seite).
+There are two variants: **Jigsaw** (default) additionally divides the board into 9 irregular regions
+of 9 cells each (with blue borders); no digit may appear twice in a region either.
+**Classic** is the variant without regions.
 
-- `straights/index.html` – Spielfeld und Bedienung (Ziffernfeld, Notizen, Rückgängig, Tastatur)
-- `straights/straights.js` – Spiellogik: Regeln prüfen, Rätsel lösen und neue, eindeutig lösbare Rätsel erzeugen
-  (`easy`/`medium`: ohne Raten lösbar, `hard`: mit weniger Vorgaben und kniffligeren Schlüssen)
-- `straights/tests/` – Unit-Tests für die Spiellogik
+- `straights/index.html` – board and controls (digit pad, notes, undo, keyboard)
+- `straights/straights.js` – game logic: checks the rules, solves puzzles and generates new puzzles with exactly one solution
+  (`easy`/`medium`: solvable without guessing, `hard`: fewer givens and trickier deductions)
+- `straights/tests/` – unit tests for the game logic
 
-Der Knopf **💡 Hint** erklärt den nächsten logischen Schritt für den aktuellen Spielstand
-(`Straights.getHint`). Er meldet zuerst Fehler (falsche Ziffern, Notizen ohne die richtige Ziffer)
-und probiert dann Techniken von einfach nach schwer: Single candidate, Digit must be in the
+The **💡 Hint** button explains the next logical step for the current game state
+(`Straights.getHint`). It reports mistakes first (wrong digits, notes without the correct digit)
+and then tries techniques from simple to hard: Single candidate, Digit must be in the
 compartment, Narrowing the straight, Sure digits, Naked pair, Straight doesn't fit, Naked triple.
-Greift keine, kann ein Feld aufgedeckt werden.
+If none applies, it offers to reveal a cell.
 
-Rätsel-Links funktionieren wie bei Alberi: `/straights/<ID>`, die ID enthält das ganze Rätsel
-(schwarze Felder und Vorgaben). Auch hier muss die Versionskennung in `straights.js?v=<Kennung>`
-nach jeder Änderung an `straights.js` angepasst werden.
+Puzzle links work like in Alberi: `/straights/<ID>`; the ID contains the whole puzzle
+(black cells, givens and, for jigsaw, the regions). Classic IDs start with `9`, jigsaw IDs with `j`.
+Here too, the version tag in `straights.js?v=<tag>` must be updated after every change to `straights.js`.
 
 ### Mandelbrot (`mandelbrot/`)
 
 https://apple3141.github.io/strt/mandelbrot/
 
-Kein Rätsel, sondern eine Grafik zum Erkunden: die Mandelbrot-Menge, in die man hineinzoomen und
-die man verschieben kann (Maus, Touch, Tastatur). Gerechnet wird mit WebAssembly; zum Vergleich lässt
-sich auf denselben Algorithmus in JavaScript umschalten.
+Not a puzzle but a picture to explore: the Mandelbrot set, which you can zoom into and pan
+(mouse, touch, keyboard). It is computed with WebAssembly; for comparison you can switch to the
+same algorithm in JavaScript.
 
-- `mandelbrot/index.html` – Anzeige und Bedienung (auch Vollbild), verteilt die Arbeit auf Web Worker und hält berechnete Kacheln im Zwischenspeicher
-- `mandelbrot/mandelbrot.wat` – Rechenkern im WebAssembly-Textformat, von Hand geschrieben und kommentiert
-- `mandelbrot/mandelbrot.wasm` – daraus übersetzte Binärdatei, die der Browser lädt
-- `mandelbrot/mandelbrot.js` – Laden des Wasm-Moduls, Farbpalette, Ansicht/Zoom, Kachel-Raster und derselbe Algorithmus
-  in JavaScript; als Web Worker gestartet, berechnet dieselbe Datei einzelne Kacheln
+- `mandelbrot/index.html` – display and controls (including fullscreen); spreads the work across Web Workers and keeps computed tiles in a cache
+- `mandelbrot/mandelbrot.wat` – computation core in WebAssembly text format, written and commented by hand
+- `mandelbrot/mandelbrot.wasm` – the binary compiled from it, which the browser loads
+- `mandelbrot/mandelbrot.js` – loading the Wasm module, colour palette, view/zoom, tile grid and the same algorithm
+  in JavaScript; started as a Web Worker, the same file computes individual tiles
+- `mandelbrot/tests/` – unit tests (among others: Wasm and JavaScript produce exactly the same image)
 
-Das Bild besteht wie eine Online-Karte aus Kacheln von 128 × 128 Pixeln, mit eigenem Raster je Zoomstufe
-(vier Stufen pro Verdopplung). Mehrere Web Worker (einer pro Prozessorkern) berechnen sie parallel. Fertige
-Kacheln bleiben im Zwischenspeicher: Beim Verschieben werden nur neue Ränder berechnet, beim Zurückzoomen
-nichts, und während des Zoomens stehen Kacheln anderer Stufen als Vorschau ein.
-- `mandelbrot/tests/` – Unit-Tests (u. a.: Wasm und JavaScript liefern exakt dasselbe Bild)
+Like an online map, the image consists of tiles of 128 × 128 pixels, with a separate grid per zoom level
+(four levels per doubling). Several Web Workers (one per processor core) compute them in parallel. Finished
+tiles stay in the cache: panning only computes new edges, zooming back out computes nothing, and while
+zooming, tiles from other levels stand in as a preview.
 
-Nach einer Änderung an `mandelbrot.wat` neu übersetzen (benötigt das npm-Paket `wabt`):
+After a change to `mandelbrot.wat`, compile it again (requires the npm package `wabt`):
 
 ```sh
 npx -p wabt wat2wasm mandelbrot/mandelbrot.wat -o mandelbrot/mandelbrot.wasm
 ```
 
-Danach `WASM_VERSION` in `mandelbrot.js` und anschließend die Kennung `mandelbrot.js?v=<Kennung>` in
-`mandelbrot/index.html` anpassen – die Tests nennen jeweils den richtigen Wert. Der aktuelle Ausschnitt
-steht in der Adresse (`?x=…&y=…&r=…`) und lässt sich so teilen.
+Then update `WASM_VERSION` in `mandelbrot.js` and afterwards the tag `mandelbrot.js?v=<tag>` in
+`mandelbrot/index.html` – the tests name the correct value in each case. The current view is
+stored in the address (`?x=…&y=…&r=…`) and can be shared that way.
 
-### Neues Spiel hinzufügen
+### Adding a new game
 
-1. Ordner anlegen, z. B. `sudoku/`, mit einer eigenen `index.html`.
-2. Auf der Startseite (`index.html`) einen Link auf `sudoku/` ergänzen.
-3. Für teilbare Rätsel-Links den Ordnernamen in die Weiterleitung in `404.html` aufnehmen.
-4. Tests als `*.test.js` ablegen – `node --test` findet sie automatisch in allen Ordnern.
+1. Create a folder, e.g. `sudoku/`, with its own `index.html`.
+2. Add a link to `sudoku/` on the start page (`index.html`).
+3. For shareable puzzle links, add the folder name to the redirect in `404.html`.
+4. Put tests in `*.test.js` files – `node --test` finds them automatically in all folders.
 
-## Änderungen und Vorschau
+## Changes and previews
 
-Wie Änderungen ausgeliefert werden (Branch, Vorschau-Links über raw.githack.com, wann gemergt wird),
-steht in `AGENTS.md`.
+How changes are shipped (branches, preview links via raw.githack.com, when to merge) is described
+in `AGENTS.md`.
 
 ## Tests
 
-Die Tests aller Spiele nutzen den in Node.js eingebauten Test-Runner, es müssen keine Pakete installiert werden:
+The tests of all games use the test runner built into Node.js; no packages need to be installed:
 
 ```sh
 node --test
 ```
 
-GitHub Actions führt die Tests bei jedem Pull Request und bei jedem Push auf `main` automatisch aus
+GitHub Actions runs the tests automatically on every pull request and every push to `main`
 (`.github/workflows/test.yml`).
