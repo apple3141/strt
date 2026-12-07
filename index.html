@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>strt</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 640px;
+      margin: 4rem auto;
+      padding: 0 1rem;
+      line-height: 1.6;
+      color: #222;
+    }
+    button {
+      font-size: 1rem;
+      padding: 0.5rem 1rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h1>Hallo Welt!</h1>
+  <p>Diese Seite wird mit GitHub Pages gehostet – nur HTML und JavaScript, kein Backend.</p>
+
+  <button id="counter">Klicks: 0</button>
+
+  <script>
+    let count = 0;
+    const button = document.getElementById('counter');
+    button.addEventListener('click', () => {
+      count++;
+      button.textContent = 'Klicks: ' + count;
+    });
+  </script>
+</body>
+</html>
