@@ -54,6 +54,11 @@ and then tries techniques from simple to hard: Single candidate, Digit must be i
 compartment, Narrowing the straight, Sure digits, Naked pair, Straight doesn't fit, Naked triple.
 If none applies, it offers to reveal a cell.
 
+The **📊 Rate difficulty** button (`Straights.rateDifficulty`) solves the puzzle from the start with
+the hint techniques, always applying the simplest available hint, and counts in every step how many
+hints are available. It reports the number of steps, the hardest technique needed and the narrow
+spots (at most two available hints while at least 10 cells are open), plus a table of all steps.
+
 Puzzle links work like in Alberi: `/straights/<ID>`; the ID contains the whole puzzle
 (black cells, givens and, for jigsaw, the regions). Classic IDs start with `9`, jigsaw IDs with `j`.
 Here too, the version tag in `straights.js?v=<tag>` must be updated after every change to `straights.js`.

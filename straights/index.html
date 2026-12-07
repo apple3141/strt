@@ -120,6 +120,26 @@
     .help { color: #666; font-size: 0.9rem; }
     #message { color: #b35900; }
     #message:empty { display: none; }
+    .rating {
+      margin-top: 2rem;
+      padding-top: 1rem;
+      border-top: 1px solid #ddd;
+    }
+    .rating h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+    #rating { text-align: left; margin-top: 1rem; }
+    #rating-verdict { font-size: 1.2rem; font-weight: bold; margin: 0 0 0.5rem; }
+    #rating-summary { margin: 0 0 0.75rem; padding-left: 1.2rem; }
+    .rating-note { color: #666; font-size: 0.85rem; }
+    .table-wrap { max-height: 420px; overflow: auto; border: 1px solid #ddd; border-radius: 6px; }
+    #rating-table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+    #rating-table th, #rating-table td { padding: 0.25rem 0.45rem; border-bottom: 1px solid #eee; vertical-align: top; }
+    #rating-table th { position: sticky; top: 0; background: #f4f4f4; text-align: left; }
+    #rating-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    #rating-table tr.narrow td { background: #fdecec; }
+    #rating-table tr.reveal td { background: #f3e3ff; }
+    #rating-table .bar { height: 0.6rem; background: #6c8fd6; border-radius: 2px; min-width: 2px; }
+    #rating-table .techs { color: #666; white-space: nowrap; }
+    #rating-table .bar-cell { width: 25%; min-width: 60px; }
     .share {
       margin-top: 2rem;
       padding-top: 1rem;
@@ -204,6 +224,45 @@
     Cells are named (R row, C column).
   </p>
 
+  <section class="rating">
+    <h2>Difficulty</h2>
+    <button id="rate">📊 Rate difficulty</button>
+    <div id="rating" hidden>
+      <p id="rating-verdict"></p>
+      <ul id="rating-summary"></ul>
+      <p class="rating-note">
+        The puzzle is solved from the start using the hint techniques, always applying the simplest
+        available hint. For every step the table shows how many hints were available in that position –
+        many hints mean there is a lot to find, few hints mean a narrow spot that is hard to spot.
+        Narrow spots – at most two available hints while at least 10 cells are still open – are marked red.
+      </p>
+      <p class="rating-note" id="rating-levels"></p>
+      <p class="rating-note">
+        Verdict: <b>Easy</b> – only level 1–2 techniques and at most two narrow spots;
+        <b>Medium</b> – level 3–4 techniques or 3–9 narrow spots;
+        <b>Hard</b> – level 5 or higher, or 10 or more narrow spots;
+        <b>Beyond the hint techniques</b> – at some point no technique applies and a cell has to be revealed.
+      </p>
+      <div class="table-wrap">
+        <table id="rating-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Open cells</th>
+              <th>Applied hint</th>
+              <th>Level</th>
+              <th>Hints available</th>
+              <th></th>
+              <th>Simplest</th>
+              <th>Available by level</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <section class="share">
     <h2>Share this puzzle</h2>
     <div class="share-row">
@@ -212,7 +271,7 @@
     </div>
   </section>
 
-  <script src="straights.js?v=273eded0df"></script>
+  <script src="straights.js?v=e305252907"></script>
   <script>
     const N = 9;
     const boardEl = document.getElementById('board');
@@ -283,6 +342,7 @@
     function showPuzzle(p, id, addToHistory) {
       puzzle = p;
       solution = null;
+      document.getElementById('rating').hidden = true;
       variantEl.value = p.regions ? 'jigsaw' : 'classic';
       document.getElementById('jigsaw-rule').hidden = !p.regions;
       shareEl.value = location.origin + gameBase + id;
@@ -463,6 +523,87 @@
       render();
     }
 
+    // Difficulty rating: solves the puzzle from the start with the hint techniques.
+    function rate() {
+      const button = document.getElementById('rate');
+      button.disabled = true;
+      button.textContent = '📊 Rating…';
+      // Let the browser show the label before the computation starts.
+      setTimeout(() => {
+        if (!solution) solution = Straights.solve(puzzle);
+        renderRating(Straights.rateDifficulty(puzzle, solution));
+        button.disabled = false;
+        button.textContent = '📊 Rate difficulty';
+      }, 20);
+    }
+
+    function renderRating(rating) {
+      const summary = rating.summary;
+      document.getElementById('rating').hidden = false;
+      document.getElementById('rating-verdict').textContent = 'Difficulty: ' + summary.verdict;
+      const items = [
+        `Steps to solve: ${summary.steps} (${summary.placements} digits placed, ${summary.eliminations} elimination steps)`,
+      ];
+      if (summary.hardest) {
+        items.push(`Hardest technique: ${summary.hardest.technique} (level ${summary.hardest.level}) at step ${summary.hardest.step}`);
+      }
+      if (summary.narrowest) {
+        const s = summary.narrowest.options === 1 ? '' : 's';
+        items.push(`Narrowest spot: only ${summary.narrowest.options} hint${s} available (step ${summary.narrowest.step})`);
+      }
+      items.push(`Narrow spots (at most two hints available, at least 10 open cells): ${summary.narrowSteps}`);
+      if (summary.reveals) items.push(`Cells that had to be revealed (no technique applies): ${summary.reveals}`);
+      document.getElementById('rating-summary').replaceChildren(...items.map(text => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        return li;
+      }));
+      document.getElementById('rating-levels').textContent =
+        'Levels: ' + Straights.TECHNIQUES.map(t => `${t.level} = ${t.name}`).join(', ') + ', 10 = revealed cell.';
+
+      const max = Math.max(1, ...rating.steps.map(step => step.options));
+      const levelOf = Object.fromEntries(Straights.TECHNIQUES.map(t => [t.name, t.level]));
+      const rows = rating.steps.map((step, index) => {
+        const tr = document.createElement('tr');
+        if (step.level >= 10) tr.className = 'reveal';
+        else if (step.narrow) tr.className = 'narrow';
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.style.width = (100 * step.options / max) + '%';
+        // Available hints grouped by level ("L1 1 · L2 4"); the full names are in the tooltip.
+        const byLevel = {};
+        for (const [name, count] of Object.entries(step.techniques)) {
+          const level = levelOf[name];
+          byLevel[level] = (byLevel[level] || 0) + count;
+        }
+        const techniques = Object.keys(byLevel).sort((a, b) => a - b).map(l => `L${l} ${byLevel[l]}`).join(' · ');
+        const fullNames = Object.entries(step.techniques).map(([name, count]) => `${name}: ${count}`).join('\n');
+        const cells = [
+          [String(index + 1), 'num'],
+          [String(step.openCells), 'num'],
+          [step.technique],
+          [String(step.level), 'num'],
+          [String(step.options), 'num'],
+          [bar],
+          [String(step.simplestOptions), 'num'],
+          [techniques, 'techs'],
+        ];
+        for (const [content, className] of cells) {
+          const td = document.createElement('td');
+          if (className) td.className = className;
+          if (typeof content === 'string') td.textContent = content;
+          else {
+            td.className = 'bar-cell';
+            td.appendChild(content);
+          }
+          tr.appendChild(td);
+        }
+        tr.lastChild.title = fullNames;
+        return tr;
+      });
+      document.querySelector('#rating-table tbody').replaceChildren(...rows);
+    }
+
     function closeHint() {
       hint = null;
       render();
@@ -593,6 +734,7 @@
     document.getElementById('hint-close').addEventListener('click', closeHint);
     document.getElementById('new').addEventListener('click', newPuzzle);
     document.getElementById('reset').addEventListener('click', reset);
+    document.getElementById('rate').addEventListener('click', rate);
     difficultyEl.addEventListener('change', newPuzzle);
     variantEl.addEventListener('change', newPuzzle);
     copyEl.addEventListener('click', copyLink);
