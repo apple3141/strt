@@ -30,11 +30,35 @@ Da GitHub Pages nur vorhandene Dateien ausliefert, leitet `404.html` solche Adre
 nicht die alte, zwischengespeicherte Version verwenden. Nach jeder Änderung an `alberi.js` muss die
 Kennung angepasst werden – ein Test prüft das und nennt bei Fehlern die richtige Zeile.
 
+### Straights (`straights/`)
+
+https://apple3141.github.io/strt/straights/
+
+Zahlenrätsel auf einem 9×9-Feld mit weißen und schwarzen Feldern. Jedes weiße Feld bekommt eine
+Ziffer von 1 bis 9, keine Ziffer steht doppelt in einer Zeile oder Spalte (auch nicht in schwarzen
+Feldern mit Ziffer). Jede zusammenhängende waagerechte oder senkrechte Reihe weißer Felder bildet
+eine Straße: lückenlos aufeinanderfolgende Ziffern in beliebiger Reihenfolge.
+
+- `straights/index.html` – Spielfeld und Bedienung (Ziffernfeld, Notizen, Rückgängig, Tastatur)
+- `straights/straights.js` – Spiellogik: Regeln prüfen, Rätsel lösen und neue, eindeutig lösbare Rätsel erzeugen
+  (leicht/mittel: ohne Raten lösbar, schwer: mit weniger Vorgaben und kniffligeren Schlüssen)
+- `straights/tests/` – Unit-Tests für die Spiellogik
+
+Rätsel-Links funktionieren wie bei Alberi: `/straights/<ID>`, die ID enthält das ganze Rätsel
+(schwarze Felder und Vorgaben). Auch hier muss die Versionskennung in `straights.js?v=<Kennung>`
+nach jeder Änderung an `straights.js` angepasst werden.
+
 ### Neues Spiel hinzufügen
 
 1. Ordner anlegen, z. B. `sudoku/`, mit einer eigenen `index.html`.
 2. Auf der Startseite (`index.html`) einen Link auf `sudoku/` ergänzen.
-3. Tests als `*.test.js` ablegen – `node --test` findet sie automatisch in allen Ordnern.
+3. Für teilbare Rätsel-Links den Ordnernamen in die Weiterleitung in `404.html` aufnehmen.
+4. Tests als `*.test.js` ablegen – `node --test` findet sie automatisch in allen Ordnern.
+
+## Änderungen und Vorschau
+
+Wie Änderungen ausgeliefert werden (Branch, Vorschau-Links über raw.githack.com, wann gemergt wird),
+steht in `AGENTS.md`.
 
 ## Tests
 

@@ -6,10 +6,10 @@
   <title>Seite nicht gefunden</title>
   <script>
     // GitHub Pages liefert nur echte Dateien aus. Für alle anderen Adressen
-    // zeigt es diese Seite. Rätsel-Links der Form …/alberi/<ID> werden hier
-    // an das Spiel weitergeleitet (…/alberi/?id=<ID>).
+    // zeigt es diese Seite. Rätsel-Links der Form …/<spiel>/<ID> werden hier
+    // an das Spiel weitergeleitet (…/<spiel>/?id=<ID>).
     (function () {
-      var match = location.pathname.match(/^(.*\/alberi\/)([0-9a-zA-Z]+)\/?$/);
+      var match = location.pathname.match(/^(.*\/(?:alberi|straights)\/)([0-9a-zA-Z]+)\/?$/);
       if (match) location.replace(match[1] + '?id=' + match[2]);
     })();
   </script>
