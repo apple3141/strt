@@ -899,6 +899,7 @@
 
   // 1. Single candidate: only one digit left (row, column and notes exclude all others).
   function findNakedSingle(puzzle, state, notes) {
+    const found = [];
     for (let i = 0; i < CELLS; i++) {
       if (puzzle.black[i] || state.digit(i) || popcount(state.cands[i]) !== 1) continue;
       const d = lowestDigit(state.cands[i]);
@@ -927,13 +928,14 @@
         if (j === i || !state.digit(j)) continue;
         if (rowOf(j) === r || colOf(j) === c || sameRegion) reasons.push(j);
       }
-      return placementHint('Single candidate', text, i, d, reasons);
+      found.push(placementHint('Single candidate', text, i, d, reasons));
     }
-    return null;
+    return found;
   }
 
   // 2. A digit must be in the compartment, but only one cell can hold it.
   function findHiddenSingle(comps, state) {
+    const found = [];
     for (const comp of comps) {
       if (comp.cells.length < 2) continue;
       const info = compartmentRanges(comp.cells, state.cands);
@@ -970,16 +972,17 @@
               .join('; ') + '.',
           'So the ' + d + ' goes in ' + cellName(cell) + '.'
         );
-        return placementHint('Digit must be in the compartment', text, cell, d, comp.cells.filter(function (i) {
+        found.push(placementHint('Digit must be in the compartment', text, cell, d, comp.cells.filter(function (i) {
           return i !== cell;
-        }));
+        })));
       }
     }
-    return null;
+    return found;
   }
 
   // 3. Digits that are not in any possible straight of the compartment are removed.
   function findRangeElimination(comps, state) {
+    const found = [];
     for (const comp of comps) {
       if (comp.cells.length < 2) continue;
       const info = compartmentRanges(comp.cells, state.cands);
@@ -1013,13 +1016,14 @@
       relevant.forEach(function (r) {
         if (r.badCell !== -1 && reasons.indexOf(r.badCell) === -1) reasons.push(r.badCell);
       });
-      return eliminationHint('Narrowing the straight', text, removals, state, reasons);
+      found.push(eliminationHint('Narrowing the straight', text, removals, state, reasons));
     }
-    return null;
+    return found;
   }
 
   // 4. Digits contained in every possible straight are removed from the rest of the row or column.
   function findRequiredElimination(comps, state) {
+    const found = [];
     for (const comp of comps) {
       if (comp.cells.length < 2) continue;
       const info = compartmentRanges(comp.cells, state.cands);
@@ -1056,9 +1060,9 @@
             : digitList(info.required) + ". These digits must be in this compartment, so they can't appear anywhere else in ") +
           line + '.',
       ];
-      return eliminationHint('Sure digits', text, removals, state, comp.cells);
+      found.push(eliminationHint('Sure digits', text, removals, state, comp.cells));
     }
-    return null;
+    return found;
   }
 
   /** Rows, columns and regions with a readable name for hint texts. */
@@ -1083,6 +1087,7 @@
 
   // 5. k cells of a row/column/region with only k candidates between them (naked pair, naked triple).
   function findNakedSubset(puzzle, state, k) {
+    const found = [];
     for (const line of lines(puzzle.regions)) {
       const open = line.cells.filter(function (i) {
         return !puzzle.black[i] && !state.digit(i);
@@ -1105,10 +1110,10 @@
           'These ' + NUMBER_WORDS[k] + ' cells share exactly these ' + NUMBER_WORDS[k] +
             " digits, so these digits can't appear anywhere else in " + line.name + '.',
         ];
-        return eliminationHint('Naked ' + word, text, removals, state, group);
+        found.push(eliminationHint('Naked ' + word, text, removals, state, group));
       }
     }
-    return null;
+    return found;
   }
 
   /** Can the compartment still be completed to a straight with `cell` = `digit`? */
@@ -1164,6 +1169,7 @@
 
   // 6. A candidate with which the compartment can no longer be completed to a straight.
   function findStraightCombination(comps, state) {
+    const found = [];
     for (const comp of comps) {
       if (comp.cells.length < 2) continue;
       const info = compartmentRanges(comp.cells, state.cands);
@@ -1200,9 +1206,9 @@
         'Candidates there: ' + candText.join('; ') + '.',
         'Each cell needs a different digit of the straight.',
       ].concat(details.length > 4 ? details.slice(0, 4).concat('… and similarly for the rest.') : details);
-      return eliminationHint("Straight doesn't fit", text, removals, state, comp.cells);
+      found.push(eliminationHint("Straight doesn't fit", text, removals, state, comp.cells));
     }
-    return null;
+    return found;
   }
 
   /**
@@ -1257,17 +1263,16 @@
 
     const state = playerCandidates(puzzle, values, notes);
     const comps = getCompartments(puzzle.black);
-    const hint =
-      findNakedSingle(puzzle, state, notes) ||
-      findHiddenSingle(comps, state) ||
-      findRangeElimination(comps, state) ||
-      findRequiredElimination(comps, state) ||
-      findNakedSubset(puzzle, state, 2) ||
-      findStraightCombination(comps, state) ||
-      findNakedSubset(puzzle, state, 3);
-    if (hint) return hint;
+    for (const technique of TECHNIQUES) {
+      const found = technique.find(puzzle, state, comps, notes);
+      if (found.length) return found[0];
+    }
+    return revealHint(puzzle, state, sol);
+  }
 
-    // None of the techniques applies: reveal a cell (the one with the fewest candidates).
+  // None of the techniques applies: reveal a cell (the one with the fewest candidates).
+  function revealHint(puzzle, state, sol) {
+    const base = { place: null, eliminate: null, clear: null, clearNotes: null, reasons: [] };
     let best = -1;
     for (let i = 0; i < CELLS; i++) {
       if (puzzle.black[i] || state.digit(i)) continue;
@@ -1284,6 +1289,183 @@
       applyLabel: 'Reveal cell',
     });
   }
+
+  /*
+   * The hint techniques from simple to hard. `level` is used for the difficulty
+   * rating: higher means harder to spot and to reason through.
+   */
+  const TECHNIQUES = [
+    {
+      name: 'Single candidate',
+      level: 1,
+      find: function (puzzle, state, comps, notes) {
+        return findNakedSingle(puzzle, state, notes);
+      },
+    },
+    {
+      name: 'Digit must be in the compartment',
+      level: 2,
+      find: function (puzzle, state, comps) {
+        return findHiddenSingle(comps, state);
+      },
+    },
+    {
+      name: 'Narrowing the straight',
+      level: 2,
+      find: function (puzzle, state, comps) {
+        return findRangeElimination(comps, state);
+      },
+    },
+    {
+      name: 'Sure digits',
+      level: 3,
+      find: function (puzzle, state, comps) {
+        return findRequiredElimination(comps, state);
+      },
+    },
+    {
+      name: 'Naked pair',
+      level: 4,
+      find: function (puzzle, state) {
+        return findNakedSubset(puzzle, state, 2);
+      },
+    },
+    {
+      name: "Straight doesn't fit",
+      level: 5,
+      find: function (puzzle, state, comps) {
+        return findStraightCombination(comps, state);
+      },
+    },
+    {
+      name: 'Naked triple',
+      level: 6,
+      find: function (puzzle, state) {
+        return findNakedSubset(puzzle, state, 3);
+      },
+    },
+  ];
+  const REVEAL_LEVEL = 10;
+
+  /**
+   * All hints that apply in a position (without the mistake checks), each with
+   * the `level` of its technique.
+   */
+  function getAllHints(puzzle, values, notes) {
+    const state = playerCandidates(puzzle, values, notes);
+    const comps = getCompartments(puzzle.black);
+    const all = [];
+    for (const technique of TECHNIQUES) {
+      for (const hint of technique.find(puzzle, state, comps, notes)) {
+        hint.level = technique.level;
+        all.push(hint);
+      }
+    }
+    return { hints: all, state: state };
+  }
+
+  /**
+   * Rates the difficulty of a puzzle by solving it like a person would: in every
+   * position, all applicable hints are counted, the simplest one is applied, and
+   * so on until the puzzle is solved. If no technique applies, a cell is revealed.
+   *
+   * Returns { steps, summary }. Each step is
+   *   { technique, level, openCells, narrow, options, simplestOptions,
+   *     techniques: { name: count }, placement, cells }
+   * where `options` is the number of hints available in that position,
+   * `simplestOptions` the number of them at the level of the applied hint, and
+   * `narrow` marks a narrow spot (few hints while many cells are still open).
+   */
+  function rateDifficulty(puzzle, solution) {
+    const sol = solution || solve(puzzle);
+    const values = puzzle.givens.map(function (g, i) {
+      return puzzle.black[i] ? 0 : g;
+    });
+    const notes = new Array(CELLS).fill(0);
+    const steps = [];
+    for (let guard = 0; guard < 2000; guard++) {
+      let open = 0;
+      for (let i = 0; i < CELLS; i++) if (!puzzle.black[i] && !values[i]) open++;
+      if (!open) break;
+      const result = getAllHints(puzzle, values, notes);
+      const counts = {};
+      let chosen = null;
+      for (const hint of result.hints) {
+        counts[hint.technique] = (counts[hint.technique] || 0) + 1;
+        if (!chosen || hint.level < chosen.level) chosen = hint;
+      }
+      if (!chosen) {
+        chosen = revealHint(puzzle, result.state, sol);
+        chosen.level = REVEAL_LEVEL;
+      }
+      steps.push({
+        technique: chosen.technique,
+        level: chosen.level,
+        openCells: open,
+        narrow: chosen.level !== REVEAL_LEVEL && result.hints.length <= NARROW_OPTIONS && open >= NARROW_MIN_OPEN,
+        options: result.hints.length,
+        simplestOptions: result.hints.filter(function (hint) {
+          return hint.level === chosen.level;
+        }).length,
+        techniques: counts,
+        placement: Boolean(chosen.place),
+        cells: chosen.focus.slice(),
+      });
+      if (chosen.place) {
+        const { cell, digit } = chosen.place;
+        values[cell] = digit;
+      }
+      if (chosen.eliminate) {
+        for (const e of chosen.eliminate) notes[e.cell] = e.keep;
+      }
+    }
+    return { steps: steps, summary: summarizeRating(steps) };
+  }
+
+  /** Key figures of a rating, and a verdict from them. */
+  function summarizeRating(steps) {
+    let hardest = null;
+    let narrowest = null;
+    let narrowSteps = 0;
+    let reveals = 0;
+    let placements = 0;
+    let levelSum = 0;
+    steps.forEach(function (step, index) {
+      if (!hardest || step.level > hardest.level) hardest = { level: step.level, technique: step.technique, step: index + 1 };
+      if (step.level === REVEAL_LEVEL) reveals++;
+      else if (step.openCells >= NARROW_MIN_OPEN && (!narrowest || step.options < narrowest.options)) {
+        narrowest = { options: step.options, step: index + 1 };
+      }
+      if (step.narrow) narrowSteps++;
+      if (step.placement) placements++;
+      levelSum += step.level;
+    });
+    let verdict;
+    if (reveals) verdict = 'Beyond the hint techniques';
+    else if (!hardest) verdict = 'Already solved';
+    else if (hardest.level >= 5 || narrowSteps >= 10) verdict = 'Hard';
+    else if (hardest.level >= 3 || narrowSteps >= 3) verdict = 'Medium';
+    else verdict = 'Easy';
+    return {
+      verdict: verdict,
+      steps: steps.length,
+      placements: placements,
+      eliminations: steps.length - placements,
+      hardest: hardest,
+      narrowest: narrowest,
+      narrowSteps: narrowSteps,
+      reveals: reveals,
+      averageLevel: steps.length ? levelSum / steps.length : 0,
+    };
+  }
+
+  /**
+   * A position with at most NARROW_OPTIONS available hints counts as a narrow
+   * spot – but only while at least NARROW_MIN_OPEN cells are open, because
+   * near the end few hints are natural and the remaining cells are easy to scan.
+   */
+  const NARROW_OPTIONS = 2;
+  const NARROW_MIN_OPEN = 10;
 
   /** Formats a duration in milliseconds as "m:ss" or "h:mm:ss". */
   function formatDuration(ms) {
@@ -1313,6 +1495,9 @@
     puzzleFromId: puzzleFromId,
     formatDuration: formatDuration,
     getHint: getHint,
+    getAllHints: getAllHints,
+    rateDifficulty: rateDifficulty,
+    TECHNIQUES: TECHNIQUES,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

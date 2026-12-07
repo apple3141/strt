@@ -384,6 +384,53 @@ test('invalid jigsaw IDs are rejected', () => {
   }
 });
 
+// --- Difficulty rating ---
+
+test('rating solves the puzzle and counts the available hints in every step', () => {
+  const p = Straights.generatePuzzle('medium', Straights.createRng(2));
+  const { steps, summary } = Straights.rateDifficulty(p, p.solution);
+  assert.ok(steps.length > 10);
+  assert.equal(summary.steps, steps.length);
+  assert.equal(summary.placements + summary.eliminations, steps.length);
+  const whiteEmpty = p.givens.filter((g, i) => !p.black[i] && !g).length;
+  assert.equal(summary.placements, whiteEmpty); // every empty cell gets exactly one placement
+  for (const step of steps) {
+    assert.ok(step.options >= 1);
+    assert.ok(step.simplestOptions >= 1 && step.simplestOptions <= step.options);
+    const total = Object.values(step.techniques).reduce((a, b) => a + b, 0);
+    assert.equal(total, step.options);
+  }
+});
+
+test('the applied hint is always the simplest one available', () => {
+  const p = Straights.generatePuzzle('medium', Straights.createRng(4), { jigsaw: true });
+  const levels = Object.fromEntries(Straights.TECHNIQUES.map(t => [t.name, t.level]));
+  for (const step of Straights.rateDifficulty(p, p.solution).steps) {
+    for (const name of Object.keys(step.techniques)) assert.ok(levels[name] >= step.level, name);
+  }
+});
+
+test('easy puzzles are rated easier than hard ones', () => {
+  for (let seed = 1; seed <= 3; seed++) {
+    const easy = Straights.generatePuzzle('easy', Straights.createRng(seed));
+    const hard = Straights.generatePuzzle('hard', Straights.createRng(seed));
+    const e = Straights.rateDifficulty(easy, easy.solution).summary;
+    const h = Straights.rateDifficulty(hard, hard.solution).summary;
+    assert.equal(e.reveals, 0);
+    assert.ok(e.hardest.level <= 3, `seed ${seed}`);
+    assert.ok(h.hardest.level > e.hardest.level, `seed ${seed}`);
+  }
+});
+
+test('getAllHints contains the hint that getHint returns', () => {
+  const p = Straights.puzzleFromId(ID);
+  const values = p.givens.map((g, i) => (p.black[i] ? 0 : g));
+  const notes = new Array(81).fill(0);
+  const hint = Straights.getHint(p, values, notes, SOLUTION);
+  const { hints } = Straights.getAllHints(p, values, notes);
+  assert.ok(hints.some(h => h.technique === hint.technique && h.text.join() === hint.text.join()));
+});
+
 // --- Browser cache ---
 
 test('index.html loads straights.js with the current version tag', () => {
