@@ -173,6 +173,112 @@ test('ungültige IDs werden abgelehnt', () => {
   }
 });
 
+// --- Tipps ---
+
+/** Spielt ein Rätsel nur mit Tipps durch und zählt die verwendeten Techniken. */
+function playWithHints(puzzle) {
+  const values = puzzle.givens.map((g, i) => (puzzle.black[i] ? 0 : g));
+  const notes = new Array(81).fill(0);
+  const used = {};
+  for (let step = 0; step < 2000; step++) {
+    const hint = Straights.getHint(puzzle, values, notes);
+    if (!hint) return { values, used };
+    used[hint.technique] = (used[hint.technique] || 0) + 1;
+    assert.ok(hint.text.length > 0);
+    assert.ok(hint.focus.length > 0);
+    if (hint.place) values[hint.place.cell] = hint.place.digit;
+    if (hint.eliminate) for (const e of hint.eliminate) notes[e.cell] = e.keep;
+  }
+  throw new Error('Tipps kommen nicht zum Ende');
+}
+
+test('Tipps lösen leichte und mittlere Rätsel ohne Aufdecken', () => {
+  for (const difficulty of ['leicht', 'mittel']) {
+    for (let seed = 1; seed <= 5; seed++) {
+      const p = Straights.generatePuzzle(difficulty, Straights.createRng(seed));
+      const { values, used } = playWithHints(p);
+      assert.equal(Straights.isSolved(p, values), true);
+      assert.equal(used['Keine einfache Begründung gefunden'], undefined, `${difficulty} ${seed}`);
+    }
+  }
+});
+
+test('Tipps führen auch bei schweren Rätseln zur Lösung', () => {
+  for (let seed = 1; seed <= 5; seed++) {
+    const p = Straights.generatePuzzle('schwer', Straights.createRng(seed));
+    assert.equal(Straights.isSolved(p, playWithHints(p).values), true);
+  }
+});
+
+test('Tipps streichen nie die richtige Ziffer und setzen nur richtige Ziffern', () => {
+  for (let seed = 1; seed <= 5; seed++) {
+    const p = Straights.generatePuzzle('schwer', Straights.createRng(seed));
+    const values = p.givens.map((g, i) => (p.black[i] ? 0 : g));
+    const notes = new Array(81).fill(0);
+    for (;;) {
+      const hint = Straights.getHint(p, values, notes);
+      if (!hint) break;
+      if (hint.place) {
+        assert.equal(hint.place.digit, p.solution[hint.place.cell]);
+        values[hint.place.cell] = hint.place.digit;
+      }
+      for (const e of hint.eliminate || []) {
+        assert.equal(e.remove & (1 << p.solution[e.cell]), 0, hint.text.join(' '));
+        notes[e.cell] = e.keep;
+      }
+    }
+  }
+});
+
+test('Tipp erkennt eine falsche Ziffer', () => {
+  const values = PUZZLE.givens.map((g, i) => (PUZZLE.black[i] ? 0 : g));
+  values[1] = SOLUTION[1] === 1 ? 2 : 1;
+  const hint = Straights.getHint(PUZZLE, values, new Array(81).fill(0));
+  assert.equal(hint.technique, 'Fehler');
+  assert.deepEqual(hint.clear, [1]);
+});
+
+test('Tipp erkennt Notizen ohne die richtige Ziffer', () => {
+  const values = PUZZLE.givens.map((g, i) => (PUZZLE.black[i] ? 0 : g));
+  const notes = new Array(81).fill(0);
+  notes[1] = 1 << (SOLUTION[1] === 1 ? 2 : 1);
+  const hint = Straights.getHint(PUZZLE, values, notes);
+  assert.equal(hint.technique, 'Fehler in den Notizen');
+  assert.deepEqual(hint.clearNotes, [1]);
+});
+
+test('Tipp: nur eine Ziffer möglich', () => {
+  // Alles ausgefüllt bis auf (Z1, S3): Zeile 1 und Spalte 3 lassen nur die 5 übrig.
+  const values = SOLUTION.map((d, i) => (PUZZLE.black[i] ? 0 : d));
+  values[2] = 0;
+  const hint = Straights.getHint(PUZZLE, values, new Array(81).fill(0));
+  assert.equal(hint.technique, 'Nur eine Ziffer möglich');
+  assert.deepEqual(hint.place, { cell: 2, digit: 5 });
+  assert.deepEqual(hint.text, [
+    'In Zeile 1 stehen schon 2, 3, 4, 6, 7, 8 und 9.',
+    'In Spalte 3 steht außerdem die 1.',
+    'Für (Z1, S3) bleibt also nur die 5.',
+  ]);
+});
+
+test('Tipp: Straße eingrenzen nennt die gestrichenen Ziffern', () => {
+  // Ein Abschnitt aus drei Feldern mit einer 7: nur Straßen 5–7, 6–8, 7–9 sind möglich.
+  const black = new Array(81).fill(true);
+  black[0] = black[1] = black[2] = false;
+  const puzzle = { black, givens: new Array(81).fill(0) };
+  puzzle.givens[0] = 7;
+  const values = puzzle.givens.slice();
+  const hint = Straights.getHint(puzzle, values, new Array(81).fill(0), [7, 8, 9].concat(new Array(78).fill(0)));
+  assert.equal(hint.technique, 'Straße eingrenzen');
+  assert.deepEqual(hint.eliminate.map(e => e.cell), [1, 2]);
+  for (const e of hint.eliminate) assert.equal(e.remove, 0b11110); // 1 bis 4
+});
+
+test('kein Tipp für ein gelöstes Rätsel', () => {
+  const values = SOLUTION.map((d, i) => (PUZZLE.black[i] ? 0 : d));
+  assert.equal(Straights.getHint(PUZZLE, values, new Array(81).fill(0)), null);
+});
+
 // --- Browser-Cache ---
 
 test('index.html lädt straights.js mit aktueller Versionskennung', () => {

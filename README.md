@@ -44,6 +44,12 @@ eine Straße: lückenlos aufeinanderfolgende Ziffern in beliebiger Reihenfolge.
   (leicht/mittel: ohne Raten lösbar, schwer: mit weniger Vorgaben und kniffligeren Schlüssen)
 - `straights/tests/` – Unit-Tests für die Spiellogik
 
+Der Knopf **💡 Tipp** erklärt den nächsten logischen Schritt für den aktuellen Spielstand
+(`Straights.getHint`). Er meldet zuerst Fehler (falsche Ziffern, Notizen ohne die richtige Ziffer)
+und probiert dann Techniken von einfach nach schwer: nur eine Ziffer möglich, Ziffer muss in den
+Abschnitt, Straße eingrenzen, sichere Ziffern, nacktes Paar, Straße passt nicht, nackter Dreier.
+Greift keine, kann ein Feld aufgedeckt werden.
+
 Rätsel-Links funktionieren wie bei Alberi: `/straights/<ID>`, die ID enthält das ganze Rätsel
 (schwarze Felder und Vorgaben). Auch hier muss die Versionskennung in `straights.js?v=<Kennung>`
 nach jeder Änderung an `straights.js` angepasst werden.
