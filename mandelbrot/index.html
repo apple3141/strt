@@ -170,7 +170,7 @@
     </p>
   </details>
 
-  <script src="mandelbrot.js?v=9fe5102d04"></script>
+  <script src="mandelbrot.js?v=0abea88ee7"></script>
   <script>
     const M = Mandelbrot;
     const canvas = document.getElementById('canvas');
@@ -185,20 +185,20 @@
     const timingEl = document.getElementById('timing');
     const placesEl = document.getElementById('places');
 
-    // Farben laufen alle 2048 / DENSITY Iterationen einmal durch die Palette.
+    // Colors cycle through the palette once every 2048 / DENSITY iterations.
     const DENSITY = 24;
-    // Unterhalb dieser Pixelgröße (relativ zum Ort) reicht die 64-Bit-Genauigkeit nicht mehr.
+    // Below this pixel size (relative to the position), 64-bit precision is no longer enough.
     const PRECISION_LIMIT = 3e-15;
 
-    let wasm = null;      // Exporte des WebAssembly-Moduls
-    let width = 0;        // Canvas-Größe in Gerätepixeln
+    let wasm = null;      // exports of the WebAssembly module
+    let width = 0;        // canvas size in device pixels
     let height = 0;
-    let view = null;      // { cx, cy, scale }, siehe mandelbrot.js
-    let shownView = null; // Ansicht, zu der der aktuelle Canvas-Inhalt gehört
-    let generation = 0;   // erhöht sich bei jeder neuen Berechnung (bricht alte ab)
+    let view = null;      // { cx, cy, scale }, see mandelbrot.js
+    let shownView = null; // view that the current canvas content belongs to
+    let generation = 0;   // incremented for every new render (cancels older ones)
     const snapshot = document.createElement('canvas');
 
-    // ---- Laden ----
+    // ---- Loading ----
 
     async function start() {
       try {
@@ -227,19 +227,19 @@
       const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (w === width && h === height) return;
-      // Ansicht so anpassen, dass die Bildmitte und der sichtbare Bereich gleich bleiben.
+      // Adjust the view so that the image center and the visible area stay the same.
       if (view && width) view = { cx: view.cx, cy: view.cy, scale: view.scale * width / w };
       width = canvas.width = snapshot.width = w;
       height = canvas.height = snapshot.height = h;
       shownView = null;
     }
 
-    // ---- Ansicht ändern ----
+    // ---- Changing the view ----
 
     function setView(next) {
       next.scale = Math.min(next.scale, 8 / Math.min(width, height));
       next.scale = Math.max(next.scale, 1e-17);
-      // Sofortige Vorschau: das bisherige Bild verschoben/skaliert anzeigen.
+      // Instant preview: show the previous image, moved/scaled.
       if (shownView) {
         const sctx = snapshot.getContext('2d');
         sctx.clearRect(0, 0, width, height);
@@ -262,7 +262,7 @@
       setView(M.zoomAt(view, width, height, px, py, factor));
     }
 
-    // ---- Berechnen ----
+    // ---- Rendering ----
 
     let pending = false;
     function scheduleRender() {
@@ -293,7 +293,7 @@
       const x0 = view.cx - (w / 2) * step;
       const y0 = view.cy - (h / 2) * step;
       M.ensureMemory(wasm.memory, w, h);
-      const buffer = wasm.memory.buffer; // nach memory.grow neu holen
+      const buffer = wasm.memory.buffer; // fetch again after memory.grow
       const mem32 = new Uint32Array(buffer);
       const image = new ImageData(new Uint8ClampedArray(buffer, M.IMAGE_OFFSET, w * h * 4), w, h);
       let row = 0;
@@ -302,10 +302,10 @@
       timingEl.textContent = 'rechnet …';
 
       function chunk() {
-        if (gen !== generation) return; // neue Ansicht: diese Berechnung abbrechen
+        if (gen !== generation) return; // new view: cancel this render
         const sliceStart = performance.now();
         const firstRow = row;
-        // Etwa 25 ms am Stück rechnen, dann das Zwischenergebnis zeigen.
+        // Compute for about 25 ms at a time, then show the partial result.
         while (row < h && performance.now() - sliceStart < 25) {
           const end = Math.min(h, row + rowsPerChunk);
           const t = performance.now();
@@ -317,7 +317,7 @@
           const dt = performance.now() - t;
           computeTime += dt;
           row = end;
-          // Streifenhöhe so anpassen, dass ein Streifen etwa 5 ms dauert.
+          // Adjust the strip height so that one strip takes about 5 ms.
           rowsPerChunk = Math.max(1, Math.min(256, Math.round(rowsPerChunk * 5 / Math.max(dt, 0.1))));
         }
         ctx.putImageData(image, 0, 0, 0, firstRow, w, row - firstRow);
@@ -332,7 +332,7 @@
       chunk();
     }
 
-    // ---- Anzeige und Adresse ----
+    // ---- Info display and URL ----
 
     function updateInfo() {
       const zoom = M.homeView(width, height).scale / view.scale;
@@ -352,8 +352,8 @@
       return (z / Math.pow(10, e)).toFixed(1) + '·10^' + e + '×';
     }
 
-    // Die Bildschirm-y-Achse zeigt nach unten, die imaginäre Achse nach oben:
-    // in Adresse und Anzeige steht deshalb der Imaginärteil mit umgekehrtem Vorzeichen.
+    // The screen y axis points down, the imaginary axis points up:
+    // the URL and the info display therefore show the imaginary part with the sign flipped.
     let urlTimer = null;
     function saveUrl() {
       clearTimeout(urlTimer);
@@ -375,9 +375,9 @@
       return { cx: x, cy: -y, scale: r / Math.min(width, height) };
     }
 
-    // ---- Bedienung ----
+    // ---- Controls ----
 
-    // Position eines Ereignisses in Gerätepixeln des Canvas.
+    // Position of an event in canvas device pixels.
     function canvasPoint(e) {
       const rect = canvas.getBoundingClientRect();
       return {
@@ -398,9 +398,9 @@
       zoomBy(e.shiftKey ? 0.5 : 2, p.x, p.y);
     });
 
-    // Ziehen mit Maus oder einem Finger, Zoomen mit zwei Fingern.
+    // Drag with the mouse or one finger, zoom with two fingers.
     const pointers = new Map();
-    let gesture = null; // Ansicht und Zeigerpositionen beim Beginn der Geste
+    let gesture = null; // view and pointer positions at the start of the gesture
 
     function startGesture() {
       const pts = Array.from(pointers.values());
@@ -425,8 +425,8 @@
         setView({ cx: g.view.cx - dx * g.view.scale, cy: g.view.cy - dy * g.view.scale,
                   scale: g.view.scale });
       } else if (now.length >= 2 && g.pts.length >= 2) {
-        // Der Punkt unter der Mitte der beiden Finger folgt den Fingern,
-        // der Abstand der Finger bestimmt den Zoom.
+        // The point under the midpoint of both fingers follows the fingers,
+        // the distance between the fingers determines the zoom.
         const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
         const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
         const m0 = mid(g.pts[0], g.pts[1]);
@@ -473,7 +473,7 @@
     placesEl.addEventListener('change', () => {
       if (!placesEl.value) return;
       const [x, y, r] = placesEl.value.split(',').map(Number);
-      // Neuer Ort: kein verschobenes altes Bild als Vorschau.
+      // New place: no moved old image as a preview.
       shownView = null;
       setView({ cx: x, cy: -y, scale: r / Math.min(width, height) });
     });

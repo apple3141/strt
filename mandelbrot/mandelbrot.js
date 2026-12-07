@@ -1,23 +1,23 @@
-// Mandelbrot: gemeinsame Logik für Browser und Tests.
+// Mandelbrot: shared logic for the browser and the tests.
 //
-// Die eigentliche Rechenarbeit macht mandelbrot.wasm (Quelltext: mandelbrot.wat).
-// Zum Vergleich gibt es hier denselben Algorithmus noch einmal in JavaScript.
+// The actual number crunching is done by mandelbrot.wasm (source: mandelbrot.wat).
+// For comparison, the same algorithm is implemented here in JavaScript as well.
 (function (root) {
   'use strict';
 
-  // Versionskennung von mandelbrot.wasm (erste 10 Zeichen des SHA-256), damit
-  // Browser nach einer Änderung nicht die alte Datei aus dem Cache nehmen.
+  // Version tag of mandelbrot.wasm (first 10 characters of its SHA-256), so that
+  // browsers do not keep using a stale cached copy after a change.
   const WASM_VERSION = '04ef40cde3';
 
-  // Speicheraufteilung, wie in mandelbrot.wat festgelegt.
+  // Memory layout, as defined in mandelbrot.wat.
   const PALETTE_SIZE = 2048;
   const IMAGE_OFFSET = PALETTE_SIZE * 4;
   const PAGE_SIZE = 65536;
 
-  // Startansicht: die ganze Menge, Realteil -2.5 … 1, Imaginärteil -1.25 … 1.25.
+  // Initial view: the whole set, real part -2.5 … 1, imaginary part -1.25 … 1.25.
   const HOME = { cx: -0.75, cy: 0, width: 3.5, height: 2.5 };
 
-  // Farbverlauf: Stützstellen (Position 0…1, R, G, B), zyklisch.
+  // Color gradient: stops (position 0…1, R, G, B), cyclic.
   const GRADIENT = [
     [0.0, 0, 7, 100],
     [0.16, 32, 107, 203],
@@ -27,7 +27,7 @@
     [1.0, 0, 7, 100],
   ];
 
-  // Palette als Uint32-Werte im Speicherformat RGBA (little-endian: 0xAABBGGRR).
+  // Palette as Uint32 values in RGBA memory layout (little-endian: 0xAABBGGRR).
   function makePalette() {
     const palette = new Uint32Array(PALETTE_SIZE);
     for (let i = 0; i < PALETTE_SIZE; i++) {
@@ -37,7 +37,7 @@
       const a = GRADIENT[k];
       const b = GRADIENT[k + 1];
       const f = (t - a[0]) / (b[0] - a[0]);
-      // weiche Übergänge (smoothstep) statt linearer Knicke
+      // smooth transitions (smoothstep) instead of linear kinks
       const s = f * f * (3 - 2 * f);
       const r = Math.round(a[1] + (b[1] - a[1]) * s);
       const g = Math.round(a[2] + (b[2] - a[2]) * s);
@@ -47,7 +47,7 @@
     return palette;
   }
 
-  // --- Dieselbe Rechnung in JavaScript (Gegenstück zu $escape in der .wat) ---
+  // --- The same computation in JavaScript (counterpart of $escape in the .wat) ---
 
   function escape(cx, cy, maxIter) {
     let t = cx - 0.25;
@@ -73,8 +73,8 @@
     return Math.max(0, i + 1 - Math.log(0.5 * Math.log(x2 + y2)) / 0.6931471805599453);
   }
 
-  // Gegenstück zu "render" in der .wat. mem ist eine Uint32Array-Sicht auf den
-  // Speicher (Palette ab 0, Bild ab IMAGE_OFFSET).
+  // Counterpart of "render" in the .wat. mem is a Uint32Array view of the
+  // memory (palette at 0, image at IMAGE_OFFSET).
   function renderJS(mem, width, rowStart, rowEnd, x0, y0, step, maxIter, density) {
     for (let py = rowStart; py < rowEnd; py++) {
       const cy = y0 + py * step;
@@ -86,7 +86,7 @@
     }
   }
 
-  // WebAssembly-Modul aus Bytes (ArrayBuffer/Uint8Array) oder einer fetch-Antwort laden.
+  // Loads the WebAssembly module from bytes (ArrayBuffer/Uint8Array) or a fetch response.
   async function instantiate(source) {
     const imports = { math: { log: Math.log } };
     let result;
@@ -103,16 +103,16 @@
     return result.instance.exports;
   }
 
-  // Sorgt dafür, dass der Speicher ein Bild mit width × height Pixeln fasst.
+  // Makes sure the memory can hold an image of width × height pixels.
   function ensureMemory(memory, width, height) {
     const needed = IMAGE_OFFSET + width * height * 4;
     const have = memory.buffer.byteLength;
     if (have < needed) memory.grow(Math.ceil((needed - have) / PAGE_SIZE));
   }
 
-  // --- Ansicht ---
-  // Eine Ansicht ist { cx, cy, scale }: Bildmitte und Abstand zweier
-  // benachbarter Pixel in der komplexen Ebene.
+  // --- View ---
+  // A view is { cx, cy, scale }: the image center and the distance between
+  // two neighboring pixels in the complex plane.
 
   function homeView(width, height) {
     return {
@@ -122,7 +122,7 @@
     };
   }
 
-  // Komplexe Koordinaten des Pixels (px, py).
+  // Complex coordinates of pixel (px, py).
   function pixelToPoint(view, width, height, px, py) {
     return {
       x: view.cx + (px - width / 2) * view.scale,
@@ -130,7 +130,7 @@
     };
   }
 
-  // Zoomt um factor (> 1 vergrößert), sodass der Punkt unter (px, py) an seinem Platz bleibt.
+  // Zooms by factor (> 1 zooms in) so that the point under (px, py) stays in place.
   function zoomAt(view, width, height, px, py, factor) {
     const p = pixelToPoint(view, width, height, px, py);
     const scale = view.scale / factor;
@@ -141,7 +141,7 @@
     };
   }
 
-  // Sinnvolle Iterationszahl: je tiefer der Zoom, desto mehr Iterationen.
+  // Reasonable iteration count: the deeper the zoom, the more iterations.
   function autoIterations(zoom) {
     const depth = Math.log2(Math.max(1, zoom));
     return Math.min(20000, Math.round(200 + 120 * depth));
