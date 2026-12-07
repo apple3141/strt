@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const Straights = require('../straights.js');
 
-// Ein festes Rätsel (erzeugt mit generatePuzzle('mittel', createRng(7))).
+// Ein festes Rätsel (erzeugt mit generatePuzzle('medium', createRng(7))).
 // "##" = schwarz, "#1" = schwarz mit Ziffer 1, "." = leer, Ziffer = Vorgabe.
 const ID = '9dihcCyrAFnbO4ScS86GFQzzIismurX6efeD5njK2HZcXcHDWZrASP3RBDM6';
 const LAYOUT = `
@@ -109,7 +109,7 @@ test('ein Rätsel ohne Lösung wird erkannt', () => {
 
 // --- Generator ---
 
-for (const difficulty of ['leicht', 'mittel', 'schwer']) {
+for (const difficulty of ['easy', 'medium', 'hard']) {
   test(`Generator (${difficulty}) erzeugt eindeutig lösbare Rätsel`, () => {
     for (let seed = 1; seed <= 5; seed++) {
       const p = Straights.generatePuzzle(difficulty, Straights.createRng(seed));
@@ -117,7 +117,7 @@ for (const difficulty of ['leicht', 'mittel', 'schwer']) {
       assert.equal(Straights.countSolutions(p, 2), 1, `Startwert ${seed}`);
       assert.deepEqual(Straights.solve(p), p.solution, `Startwert ${seed}`);
       assert.equal(Straights.isSolved(p, p.solution), true, `Startwert ${seed}`);
-      if (difficulty !== 'schwer') {
+      if (difficulty !== 'hard') {
         assert.equal(Straights.solvableWithoutGuessing(p), true, `Startwert ${seed}`);
       }
       // Muster der schwarzen Felder ist punktsymmetrisch.
@@ -129,15 +129,15 @@ for (const difficulty of ['leicht', 'mittel', 'schwer']) {
 test('leichte Rätsel haben mehr Vorgaben als mittlere', () => {
   const count = p => p.givens.filter((g, i) => g && !p.black[i]).length;
   for (let seed = 1; seed <= 5; seed++) {
-    const easy = Straights.generatePuzzle('leicht', Straights.createRng(seed));
-    const medium = Straights.generatePuzzle('mittel', Straights.createRng(seed));
+    const easy = Straights.generatePuzzle('easy', Straights.createRng(seed));
+    const medium = Straights.generatePuzzle('medium', Straights.createRng(seed));
     assert.ok(count(easy) > count(medium), `Startwert ${seed}`);
   }
 });
 
 test('Generator ist mit festem Startwert reproduzierbar', () => {
-  const a = Straights.generatePuzzle('mittel', Straights.createRng(42));
-  const b = Straights.generatePuzzle('mittel', Straights.createRng(42));
+  const a = Straights.generatePuzzle('medium', Straights.createRng(42));
+  const b = Straights.generatePuzzle('medium', Straights.createRng(42));
   assert.deepEqual(a, b);
 });
 
@@ -150,7 +150,7 @@ test('ID des Beispielrätsels', () => {
 
 test('erzeugte Rätsel überstehen den Weg über die ID', () => {
   for (let seed = 1; seed <= 10; seed++) {
-    const p = Straights.generatePuzzle('mittel', Straights.createRng(seed));
+    const p = Straights.generatePuzzle('medium', Straights.createRng(seed));
     const id = Straights.puzzleToId(p);
     assert.match(id, /^9[0-9a-zA-Z]+$/);
     assert.deepEqual(Straights.puzzleFromId(id), { black: p.black, givens: p.givens });
@@ -171,6 +171,112 @@ test('ungültige IDs werden abgelehnt', () => {
   for (const id of invalid) {
     assert.equal(Straights.puzzleFromId(id), null, `ID ${JSON.stringify(id)}`);
   }
+});
+
+// --- Tipps ---
+
+/** Spielt ein Rätsel nur mit Tipps durch und zählt die verwendeten Techniken. */
+function playWithHints(puzzle) {
+  const values = puzzle.givens.map((g, i) => (puzzle.black[i] ? 0 : g));
+  const notes = new Array(81).fill(0);
+  const used = {};
+  for (let step = 0; step < 2000; step++) {
+    const hint = Straights.getHint(puzzle, values, notes);
+    if (!hint) return { values, used };
+    used[hint.technique] = (used[hint.technique] || 0) + 1;
+    assert.ok(hint.text.length > 0);
+    assert.ok(hint.focus.length > 0);
+    if (hint.place) values[hint.place.cell] = hint.place.digit;
+    if (hint.eliminate) for (const e of hint.eliminate) notes[e.cell] = e.keep;
+  }
+  throw new Error('Tipps kommen nicht zum Ende');
+}
+
+test('Tipps lösen leichte und mittlere Rätsel ohne Aufdecken', () => {
+  for (const difficulty of ['easy', 'medium']) {
+    for (let seed = 1; seed <= 5; seed++) {
+      const p = Straights.generatePuzzle(difficulty, Straights.createRng(seed));
+      const { values, used } = playWithHints(p);
+      assert.equal(Straights.isSolved(p, values), true);
+      assert.equal(used['No simple reasoning found'], undefined, `${difficulty} ${seed}`);
+    }
+  }
+});
+
+test('Tipps führen auch bei schweren Rätseln zur Lösung', () => {
+  for (let seed = 1; seed <= 5; seed++) {
+    const p = Straights.generatePuzzle('hard', Straights.createRng(seed));
+    assert.equal(Straights.isSolved(p, playWithHints(p).values), true);
+  }
+});
+
+test('Tipps streichen nie die richtige Ziffer und setzen nur richtige Ziffern', () => {
+  for (let seed = 1; seed <= 5; seed++) {
+    const p = Straights.generatePuzzle('hard', Straights.createRng(seed));
+    const values = p.givens.map((g, i) => (p.black[i] ? 0 : g));
+    const notes = new Array(81).fill(0);
+    for (;;) {
+      const hint = Straights.getHint(p, values, notes);
+      if (!hint) break;
+      if (hint.place) {
+        assert.equal(hint.place.digit, p.solution[hint.place.cell]);
+        values[hint.place.cell] = hint.place.digit;
+      }
+      for (const e of hint.eliminate || []) {
+        assert.equal(e.remove & (1 << p.solution[e.cell]), 0, hint.text.join(' '));
+        notes[e.cell] = e.keep;
+      }
+    }
+  }
+});
+
+test('Tipp erkennt eine falsche Ziffer', () => {
+  const values = PUZZLE.givens.map((g, i) => (PUZZLE.black[i] ? 0 : g));
+  values[1] = SOLUTION[1] === 1 ? 2 : 1;
+  const hint = Straights.getHint(PUZZLE, values, new Array(81).fill(0));
+  assert.equal(hint.technique, 'Mistake');
+  assert.deepEqual(hint.clear, [1]);
+});
+
+test('Tipp erkennt Notizen ohne die richtige Ziffer', () => {
+  const values = PUZZLE.givens.map((g, i) => (PUZZLE.black[i] ? 0 : g));
+  const notes = new Array(81).fill(0);
+  notes[1] = 1 << (SOLUTION[1] === 1 ? 2 : 1);
+  const hint = Straights.getHint(PUZZLE, values, notes);
+  assert.equal(hint.technique, 'Mistake in your notes');
+  assert.deepEqual(hint.clearNotes, [1]);
+});
+
+test('Tipp: nur eine Ziffer möglich', () => {
+  // Alles ausgefüllt bis auf (R1, C3): Zeile 1 und Spalte 3 lassen nur die 5 übrig.
+  const values = SOLUTION.map((d, i) => (PUZZLE.black[i] ? 0 : d));
+  values[2] = 0;
+  const hint = Straights.getHint(PUZZLE, values, new Array(81).fill(0));
+  assert.equal(hint.technique, 'Single candidate');
+  assert.deepEqual(hint.place, { cell: 2, digit: 5 });
+  assert.deepEqual(hint.text, [
+    'Row 1 already contains 2, 3, 4, 6, 7, 8 and 9.',
+    'Column 3 also contains the 1.',
+    'So (R1, C3) can only be 5.',
+  ]);
+});
+
+test('Tipp: Straße eingrenzen nennt die gestrichenen Ziffern', () => {
+  // Ein Abschnitt aus drei Feldern mit einer 7: nur Straßen 5–7, 6–8, 7–9 sind möglich.
+  const black = new Array(81).fill(true);
+  black[0] = black[1] = black[2] = false;
+  const puzzle = { black, givens: new Array(81).fill(0) };
+  puzzle.givens[0] = 7;
+  const values = puzzle.givens.slice();
+  const hint = Straights.getHint(puzzle, values, new Array(81).fill(0), [7, 8, 9].concat(new Array(78).fill(0)));
+  assert.equal(hint.technique, 'Narrowing the straight');
+  assert.deepEqual(hint.eliminate.map(e => e.cell), [1, 2]);
+  for (const e of hint.eliminate) assert.equal(e.remove, 0b11110); // 1 bis 4
+});
+
+test('kein Tipp für ein gelöstes Rätsel', () => {
+  const values = SOLUTION.map((d, i) => (PUZZLE.black[i] ? 0 : d));
+  assert.equal(Straights.getHint(PUZZLE, values, new Array(81).fill(0)), null);
 });
 
 // --- Browser-Cache ---
