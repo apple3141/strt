@@ -90,22 +90,22 @@
 <body>
   <a class="back" href="../">← All games</a>
   <h1>Alberi</h1>
-  <p class="rules">
-    Plant exactly one tree in every row, every column and every coloured region.
-    Trees must not touch – not even diagonally.
+  <p class="rules" id="rules">
+    Plant exactly <span id="rules-count">one tree</span> in every row, every column and every
+    coloured region. Trees must not touch – not even diagonally.
   </p>
 
   <div class="controls">
     <label>
-      Size
-      <select id="size">
-        <option value="5">5 × 5</option>
-        <option value="6">6 × 6</option>
-        <option value="7">7 × 7</option>
-        <option value="8" selected>8 × 8</option>
-        <option value="9">9 × 9</option>
-        <option value="10">10 × 10</option>
+      Variant
+      <select id="variant">
+        <option value="1" selected>Standard (1 tree)</option>
+        <option value="2">Extended (2 trees)</option>
       </select>
+    </label>
+    <label>
+      Size
+      <select id="size"></select>
     </label>
     <button id="new">New puzzle</button>
     <button id="reset">Reset</button>
@@ -125,7 +125,7 @@
     </div>
   </section>
 
-  <script src="alberi.js?v=70ea28822c"></script>
+  <script src="alberi.js?v=b8e6881101"></script>
   <script>
     const COLORS = [
       '#f4b6b6', '#b6d7f4', '#c8e6b0', '#f9e2a6', '#d9c2ef',
@@ -136,6 +136,29 @@
     const boardEl = document.getElementById('board');
     const statusEl = document.getElementById('status');
     const sizeEl = document.getElementById('size');
+    const variantEl = document.getElementById('variant');
+    const rulesCountEl = document.getElementById('rules-count');
+
+    // Sizes offered per variant (trees per row, column and region) and the default size.
+    const VARIANTS = {
+      1: { sizes: [5, 6, 7, 8, 9, 10], defaultSize: 8 },
+      2: { sizes: [8, 9, 10], defaultSize: 10 },
+    };
+
+    function fillSizes(trees, selected) {
+      const variant = VARIANTS[trees];
+      const size = variant.sizes.includes(selected) ? selected : variant.defaultSize;
+      sizeEl.replaceChildren(...variant.sizes.map(n => new Option(`${n} × ${n}`, String(n))));
+      sizeEl.value = String(size);
+    }
+
+    function selectedTrees() {
+      return Number(variantEl.value);
+    }
+
+    function generate() {
+      return Alberi.generatePuzzle(Number(sizeEl.value), undefined, selectedTrees());
+    }
     const messageEl = document.getElementById('message');
     const shareEl = document.getElementById('share-link');
     const copyEl = document.getElementById('copy');
@@ -197,7 +220,10 @@
     function showPuzzle(id, addToHistory) {
       puzzle = Alberi.puzzleFromId(id);
       puzzleId = id;
-      sizeEl.value = String(puzzle.size);
+      const trees = puzzle.trees || 1;
+      variantEl.value = String(trees);
+      fillSizes(trees, puzzle.size);
+      rulesCountEl.textContent = trees === 2 ? 'two trees' : 'one tree';
       shareEl.value = location.origin + gameBase + id;
       copyEl.textContent = 'Copy link';
       const url = gameBase + id;
@@ -208,8 +234,7 @@
 
     function newPuzzle() {
       messageEl.textContent = '';
-      const generated = Alberi.generatePuzzle(Number(sizeEl.value));
-      showPuzzle(Alberi.puzzleToId(generated), true);
+      showPuzzle(Alberi.puzzleToId(generate()), true);
     }
 
     function loadFromLocation() {
@@ -220,8 +245,7 @@
         return;
       }
       if (id) messageEl.textContent = 'This puzzle link is invalid. Here is a new puzzle.';
-      const generated = Alberi.generatePuzzle(Number(sizeEl.value));
-      showPuzzle(Alberi.puzzleToId(generated), false);
+      showPuzzle(Alberi.puzzleToId(generate()), false);
     }
 
     async function copyLink() {
@@ -281,7 +305,7 @@
 
       statusEl.textContent = solved
         ? `Solved in ${Alberi.formatDuration(elapsed())}! 🎉`
-        : `${placed.length} of ${size} trees planted`;
+        : `${placed.length} of ${size * (puzzle.trees || 1)} trees planted`;
       statusEl.className = solved ? 'solved' : '';
     }
 
@@ -298,10 +322,15 @@
     document.getElementById('new').addEventListener('click', newPuzzle);
     document.getElementById('reset').addEventListener('click', reset);
     sizeEl.addEventListener('change', newPuzzle);
+    variantEl.addEventListener('change', () => {
+      fillSizes(selectedTrees(), VARIANTS[selectedTrees()].defaultSize);
+      newPuzzle();
+    });
     copyEl.addEventListener('click', copyLink);
     shareEl.addEventListener('focus', () => shareEl.select());
     window.addEventListener('popstate', loadFromLocation);
 
+    fillSizes(1, VARIANTS[1].defaultSize);
     loadFromLocation();
   </script>
 </body>
