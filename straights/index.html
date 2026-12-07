@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Straights</title>
+  <style>
+    :root {
+      --cell: min(10vw, 50px);
+      --line: #222;
+      --black: #1f1f24;
+      --given: #111;
+      --entry: #1b5fc1;
+      --bad: #d00;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 640px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.5;
+      color: #222;
+      text-align: center;
+    }
+    h1 { margin-bottom: 0.25rem; }
+    .back { display: block; text-align: left; color: #555; }
+    .rules { margin-top: 0; color: #555; }
+    .controls {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin: 1rem 0;
+    }
+    button, select {
+      font-size: 1rem;
+      padding: 0.4rem 0.8rem;
+      cursor: pointer;
+    }
+    #board {
+      display: inline-grid;
+      grid-template-columns: repeat(9, var(--cell));
+      border: 3px solid var(--line);
+      user-select: none;
+      outline: none;
+    }
+    .cell {
+      position: relative;
+      width: var(--cell);
+      height: var(--cell);
+      box-sizing: border-box;
+      border: 1px solid #999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: calc(var(--cell) * 0.58);
+      background: #fff;
+      color: var(--entry);
+      cursor: pointer;
+      padding: 0;
+      font-family: inherit;
+    }
+    .cell.given { color: var(--given); font-weight: bold; }
+    .cell.black { background: var(--black); color: #fff; font-weight: bold; cursor: default; }
+    .cell.peer { background: #eef3fb; }
+    .cell.same { background: #d6e4f7; }
+    .cell.selected { background: #b9d2f5; }
+    .cell.black.peer, .cell.black.same, .cell.black.selected { background: var(--black); }
+    .cell.conflict { color: var(--bad); }
+    .cell.badstraight:not(.black) { box-shadow: inset 0 0 0 3px var(--bad); }
+    .notes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      width: 100%;
+      height: 100%;
+      font-size: calc(var(--cell) * 0.24);
+      line-height: 1;
+      color: #666;
+      font-weight: normal;
+    }
+    .notes span { display: flex; align-items: center; justify-content: center; }
+    #pad {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.4rem;
+      max-width: calc(var(--cell) * 9);
+      margin: 1rem auto 0;
+    }
+    #pad button { font-size: 1.3rem; padding: 0.5rem 0; }
+    #pad button.wide { font-size: 0.95rem; }
+    #notes-toggle[aria-pressed="true"] { background: #1b5fc1; color: #fff; border-color: #1b5fc1; }
+    #timer {
+      font-variant-numeric: tabular-nums;
+      color: #555;
+      margin: 0 0 0.5rem;
+    }
+    #timer.stopped { color: #1a7f37; font-weight: bold; }
+    #status { min-height: 1.5em; font-weight: bold; margin-top: 1rem; }
+    #status.solved { color: #1a7f37; }
+    .help { color: #666; font-size: 0.9rem; }
+    #message { color: #b35900; }
+    #message:empty { display: none; }
+    .share {
+      margin-top: 2rem;
+      padding-top: 1rem;
+      border-top: 1px solid #ddd;
+    }
+    .share h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+    .share-row { display: flex; gap: 0.5rem; }
+    #share-link {
+      flex: 1;
+      min-width: 0;
+      font: 0.9rem ui-monospace, monospace;
+      padding: 0.4rem;
+    }
+  </style>
+</head>
+<body>
+  <a class="back" href="../">← Alle Spiele</a>
+  <h1>Straights</h1>
+  <p class="rules">
+    Trage in jedes weiße Feld eine Ziffer von 1 bis 9 ein. In keiner Zeile und Spalte darf
+    eine Ziffer doppelt stehen – auch nicht in den schwarzen Feldern. Jede zusammenhängende
+    Reihe weißer Felder (waagerecht oder senkrecht) bildet eine Straße: Ziffern ohne Lücke,
+    in beliebiger Reihenfolge, z. B. 4-2-5-3.
+  </p>
+
+  <div class="controls">
+    <label>
+      Schwierigkeit
+      <select id="difficulty">
+        <option value="leicht">leicht</option>
+        <option value="mittel" selected>mittel</option>
+        <option value="schwer">schwer</option>
+      </select>
+    </label>
+    <button id="new">Neues Rätsel</button>
+    <button id="reset">Zurücksetzen</button>
+  </div>
+
+  <p id="message" role="alert"></p>
+  <p id="timer" aria-label="Zeit">⏱ 0:00</p>
+  <div id="board" role="grid" aria-label="Spielfeld" tabindex="0"></div>
+
+  <div id="pad">
+    <button data-digit="1">1</button>
+    <button data-digit="2">2</button>
+    <button data-digit="3">3</button>
+    <button data-digit="4">4</button>
+    <button data-digit="5">5</button>
+    <button data-digit="6">6</button>
+    <button data-digit="7">7</button>
+    <button data-digit="8">8</button>
+    <button data-digit="9">9</button>
+    <button data-digit="0" class="wide" aria-label="Löschen">⌫</button>
+    <button id="notes-toggle" class="wide" aria-pressed="false" style="grid-column: span 2">✏️ Notizen</button>
+    <button id="undo" class="wide" style="grid-column: span 3">↶ Rückgängig</button>
+  </div>
+
+  <p id="status" role="status"></p>
+  <p class="help">
+    Feld antippen, dann Ziffer wählen. Tastatur: Pfeiltasten, 1–9, Entf/0 löschen,
+    N schaltet Notizen um, Strg+Z macht rückgängig.
+  </p>
+
+  <section class="share">
+    <h2>Rätsel teilen</h2>
+    <div class="share-row">
+      <input id="share-link" type="text" readonly aria-label="Link zu diesem Rätsel">
+      <button id="copy">Link kopieren</button>
+    </div>
+  </section>
+
+  <script src="straights.js?v=8d7ec4d543"></script>
+  <script>
+    const N = 9;
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const difficultyEl = document.getElementById('difficulty');
+    const messageEl = document.getElementById('message');
+    const shareEl = document.getElementById('share-link');
+    const copyEl = document.getElementById('copy');
+    const timerEl = document.getElementById('timer');
+    const notesToggleEl = document.getElementById('notes-toggle');
+
+    // Ordner des Spiels, z. B. "/strt/straights/". Rätsel liegen unter <Ordner><ID>.
+    const gameBase = location.pathname.replace(/[^/]*$/, '');
+
+    let puzzle;
+    let values;   // eingetragene Ziffern (weiße Felder ohne Vorgabe), 0 = leer
+    let notes;    // Bitmasken der Notizen je Feld
+    let history_; // Rückgängig-Stapel: frühere { values, notes }
+    let selected = null;
+    let notesMode = false;
+
+    // Zeitmessung: startet mit der ersten Eingabe, stoppt beim Lösen.
+    let startTime = null;
+    let endTime = null;
+    let ticker = null;
+
+    function elapsed() {
+      if (startTime === null) return 0;
+      return (endTime ?? Date.now()) - startTime;
+    }
+    function updateTimer() {
+      timerEl.textContent = '⏱ ' + Straights.formatDuration(elapsed());
+      timerEl.classList.toggle('stopped', endTime !== null);
+    }
+    function startTimer() {
+      startTime = Date.now();
+      endTime = null;
+      ticker = setInterval(updateTimer, 250);
+    }
+    function stopTimer() {
+      endTime = Date.now();
+      clearInterval(ticker);
+      ticker = null;
+      updateTimer();
+    }
+    function resetTimer() {
+      clearInterval(ticker);
+      ticker = null;
+      startTime = null;
+      endTime = null;
+      updateTimer();
+    }
+
+    // Die ID kommt entweder als ?id=<ID> (nach der Weiterleitung durch 404.html)
+    // oder direkt im Pfad …/straights/<ID>.
+    function idFromLocation() {
+      const fromQuery = new URLSearchParams(location.search).get('id');
+      if (fromQuery) return fromQuery;
+      const last = location.pathname.slice(gameBase.length).replace(/\/$/, '');
+      return last && last !== 'index.html' ? last : null;
+    }
+
+    function showPuzzle(p, id, addToHistory) {
+      puzzle = p;
+      shareEl.value = location.origin + gameBase + id;
+      copyEl.textContent = 'Link kopieren';
+      const url = gameBase + id;
+      if (addToHistory) history.pushState(null, '', url);
+      else history.replaceState(null, '', url);
+      reset();
+    }
+
+    function newPuzzle() {
+      messageEl.textContent = '';
+      const generated = Straights.generatePuzzle(difficultyEl.value);
+      showPuzzle(generated, Straights.puzzleToId(generated), true);
+    }
+
+    function loadFromLocation() {
+      const id = idFromLocation();
+      messageEl.textContent = '';
+      const fromId = id && Straights.puzzleFromId(id);
+      if (fromId) {
+        showPuzzle(fromId, id, false);
+        return;
+      }
+      if (id) messageEl.textContent = 'Dieser Rätsel-Link ist ungültig. Hier ist ein neues Rätsel.';
+      const generated = Straights.generatePuzzle(difficultyEl.value);
+      showPuzzle(generated, Straights.puzzleToId(generated), false);
+    }
+
+    async function copyLink() {
+      try {
+        await navigator.clipboard.writeText(shareEl.value);
+      } catch (error) {
+        // Fallback, falls die Zwischenablage-API nicht verfügbar ist.
+        shareEl.select();
+        document.execCommand('copy');
+      }
+      copyEl.textContent = 'Kopiert ✓';
+    }
+
+    function reset() {
+      values = puzzle.givens.map((g, i) => (puzzle.black[i] ? 0 : g));
+      notes = new Array(N * N).fill(0);
+      history_ = [];
+      selected = null;
+      resetTimer();
+      render();
+    }
+
+    function editable(i) {
+      return !puzzle.black[i] && !puzzle.givens[i];
+    }
+
+    function digitAt(i) {
+      return puzzle.black[i] ? puzzle.givens[i] : values[i];
+    }
+
+    function render() {
+      // Doppelte Ziffern werden rot, volle Abschnitte ohne Straße rot umrahmt.
+      const badStraight = new Set();
+      for (const comp of Straights.getCompartments(puzzle.black)) {
+        const digits = comp.cells.map(i => values[i]);
+        if (digits.includes(0)) continue;
+        if (Math.max(...digits) - Math.min(...digits) !== digits.length - 1) {
+          comp.cells.forEach(i => badStraight.add(i));
+        }
+      }
+      if (startTime !== null && endTime === null && Straights.isSolved(puzzle, values)) stopTimer();
+      const solved = endTime !== null;
+
+      const selRow = selected === null ? -1 : Math.floor(selected / N);
+      const selCol = selected === null ? -1 : selected % N;
+      const selDigit = selected === null ? 0 : digitAt(selected);
+
+      boardEl.replaceChildren();
+      for (let i = 0; i < N * N; i++) {
+        const r = Math.floor(i / N);
+        const c = i % N;
+        const cell = document.createElement('button');
+        cell.className = 'cell';
+        cell.dataset.index = i;
+        cell.tabIndex = -1;
+        const d = digitAt(i);
+        if (puzzle.black[i]) cell.classList.add('black');
+        else if (puzzle.givens[i]) cell.classList.add('given');
+        if (!solved) {
+          if (i === selected) cell.classList.add('selected');
+          else if (selDigit && d === selDigit) cell.classList.add('same');
+          else if (r === selRow || c === selCol) cell.classList.add('peer');
+        }
+        if (d && isDuplicate(i)) cell.classList.add('conflict');
+        if (badStraight.has(i)) cell.classList.add('badstraight');
+
+        if (d) {
+          cell.textContent = d;
+        } else if (!puzzle.black[i] && notes[i]) {
+          const grid = document.createElement('div');
+          grid.className = 'notes';
+          for (let n = 1; n <= 9; n++) {
+            const span = document.createElement('span');
+            span.textContent = notes[i] & (1 << n) ? n : '';
+            grid.appendChild(span);
+          }
+          cell.appendChild(grid);
+        }
+        const kind = puzzle.black[i] ? 'schwarz' : puzzle.givens[i] ? 'vorgegeben' : 'weiß';
+        cell.setAttribute('aria-label', `Zeile ${r + 1}, Spalte ${c + 1}, ${kind}: ${d || 'leer'}`);
+        boardEl.appendChild(cell);
+      }
+
+      let filled = 0;
+      let total = 0;
+      for (let i = 0; i < N * N; i++) {
+        if (puzzle.black[i]) continue;
+        total++;
+        if (values[i]) filled++;
+      }
+      statusEl.textContent = solved
+        ? `Gelöst in ${Straights.formatDuration(elapsed())}! 🎉`
+        : `${filled} von ${total} Feldern ausgefüllt`;
+      statusEl.className = solved ? 'solved' : '';
+      notesToggleEl.setAttribute('aria-pressed', String(notesMode));
+    }
+
+    // Steht die Ziffer in Feld i in derselben Zeile oder Spalte noch einmal?
+    function isDuplicate(i) {
+      const d = digitAt(i);
+      const r = Math.floor(i / N);
+      const c = i % N;
+      for (let k = 0; k < N; k++) {
+        const a = r * N + k;
+        const b = k * N + c;
+        if (a !== i && digitAt(a) === d) return true;
+        if (b !== i && digitAt(b) === d) return true;
+      }
+      return false;
+    }
+
+    function saveHistory() {
+      history_.push({ values: values.slice(), notes: notes.slice() });
+      if (history_.length > 500) history_.shift();
+    }
+
+    function enter(digit) {
+      if (selected === null || endTime !== null || !editable(selected)) return;
+      const i = selected;
+      if (notesMode && digit) {
+        if (values[i]) return;
+        saveHistory();
+        notes[i] ^= 1 << digit;
+      } else {
+        if (values[i] === digit && !(digit === 0 && notes[i])) return;
+        saveHistory();
+        if (digit === 0) {
+          if (values[i]) values[i] = 0;
+          else notes[i] = 0;
+        } else {
+          values[i] = values[i] === digit ? 0 : digit;
+          // Eingetragene Ziffer aus den Notizen von Zeile und Spalte entfernen.
+          const r = Math.floor(i / N);
+          const c = i % N;
+          for (let k = 0; k < N; k++) {
+            notes[r * N + k] &= ~(1 << digit);
+            notes[k * N + c] &= ~(1 << digit);
+          }
+        }
+      }
+      if (startTime === null) startTimer();
+      render();
+    }
+
+    function undo() {
+      if (endTime !== null || !history_.length) return;
+      const last = history_.pop();
+      values = last.values;
+      notes = last.notes;
+      render();
+    }
+
+    function select(i) {
+      if (endTime !== null) return;
+      selected = i;
+      render();
+    }
+
+    function move(dr, dc) {
+      if (selected === null) return select(0);
+      const r = (Math.floor(selected / N) + dr + N) % N;
+      const c = ((selected % N) + dc + N) % N;
+      select(r * N + c);
+    }
+
+    boardEl.addEventListener('click', event => {
+      const cell = event.target.closest('.cell');
+      if (!cell) return;
+      select(Number(cell.dataset.index));
+      boardEl.focus({ preventScroll: true });
+    });
+
+    document.addEventListener('keydown', event => {
+      if (event.target === shareEl || event.target === difficultyEl) return;
+      const key = event.key;
+      if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'z') {
+        event.preventDefault();
+        undo();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (/^[1-9]$/.test(key)) enter(Number(key));
+      else if (key === '0' || key === 'Backspace' || key === 'Delete') enter(0);
+      else if (key === 'ArrowUp') move(-1, 0);
+      else if (key === 'ArrowDown') move(1, 0);
+      else if (key === 'ArrowLeft') move(0, -1);
+      else if (key === 'ArrowRight') move(0, 1);
+      else if (key === 'n' || key === 'N') { notesMode = !notesMode; render(); }
+      else return;
+      event.preventDefault();
+    });
+
+    document.getElementById('pad').addEventListener('click', event => {
+      const button = event.target.closest('button[data-digit]');
+      if (button) enter(Number(button.dataset.digit));
+    });
+    notesToggleEl.addEventListener('click', () => { notesMode = !notesMode; render(); });
+    document.getElementById('undo').addEventListener('click', undo);
+    document.getElementById('new').addEventListener('click', newPuzzle);
+    document.getElementById('reset').addEventListener('click', reset);
+    difficultyEl.addEventListener('change', newPuzzle);
+    copyEl.addEventListener('click', copyLink);
+    shareEl.addEventListener('focus', () => shareEl.select());
+    window.addEventListener('popstate', loadFromLocation);
+
+    loadFromLocation();
+  </script>
+</body>
+</html>
