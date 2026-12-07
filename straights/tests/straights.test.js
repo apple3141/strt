@@ -36,6 +36,7 @@ function parse(layout) {
   return {
     black: tokens.map(t => t.startsWith('#')),
     givens: tokens.map(t => (t === '.' || t === '##' ? 0 : Number(t.replace('#', '')))),
+    regions: null,
   };
 }
 
@@ -153,7 +154,7 @@ test('generated puzzles round-trip through the ID', () => {
     const p = Straights.generatePuzzle('medium', Straights.createRng(seed));
     const id = Straights.puzzleToId(p);
     assert.match(id, /^9[0-9a-zA-Z]+$/);
-    assert.deepEqual(Straights.puzzleFromId(id), { black: p.black, givens: p.givens });
+    assert.deepEqual(Straights.puzzleFromId(id), { black: p.black, givens: p.givens, regions: null });
   }
 });
 
@@ -181,7 +182,7 @@ function playWithHints(puzzle) {
   const notes = new Array(81).fill(0);
   const used = {};
   for (let step = 0; step < 2000; step++) {
-    const hint = Straights.getHint(puzzle, values, notes);
+    const hint = Straights.getHint(puzzle, values, notes, puzzle.solution);
     if (!hint) return { values, used };
     used[hint.technique] = (used[hint.technique] || 0) + 1;
     assert.ok(hint.text.length > 0);
@@ -279,7 +280,111 @@ test('no hint for a solved puzzle', () => {
   assert.equal(Straights.getHint(PUZZLE, values, new Array(81).fill(0)), null);
 });
 
-// --- Browser-Cache ---
+// --- Jigsaw variant ---
+
+// A fixed jigsaw puzzle (made by an earlier version of the generator).
+// This ID must never change, otherwise shared links stop working.
+const JIGSAW_ID =
+  'jmklUdAsvqovfFdOkPMiURFPpf07vIcnDSKJoBOF09D7QkgAlf44EEG1RXK7ukqjD0d8fz0OuigYxttaaSRPVdQRgB8Z4YzMztMe';
+
+test('the sample jigsaw puzzle loads from its ID and has exactly one solution', () => {
+  const p = Straights.puzzleFromId(JIGSAW_ID);
+  assert.ok(p);
+  assert.equal(p.regions.length, 81);
+  assert.equal(Straights.countSolutions(p, 10), 1);
+  assert.equal(Straights.puzzleToId(p), JIGSAW_ID);
+});
+
+test('random regions are nine connected regions of nine cells', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const regions = Straights.randomRegions(Straights.createRng(seed));
+    const sizes = new Array(9).fill(0);
+    for (const r of regions) sizes[r]++;
+    assert.deepEqual(sizes, new Array(9).fill(9));
+    assert.ok(Straights.regionsAreConnected(regions));
+  }
+});
+
+test('duplicate digits in a region are a conflict', () => {
+  const p = Straights.puzzleFromId(JIGSAW_ID);
+  // Cells 1 and 9 are in the same region, but in different rows and columns.
+  assert.equal(p.regions[1], p.regions[9]);
+  const values = p.givens.map((g, i) => (p.black[i] ? 0 : g));
+  values[1] = values[9] = 5;
+  assert.deepEqual(Straights.getConflicts(p, values).filter(i => i === 1 || i === 9), [1, 9]);
+});
+
+test('digits in black cells count for their region', () => {
+  const black = new Array(81).fill(true);
+  black[1] = false; // a single white cell
+  const regions = Straights.randomRegions(Straights.createRng(1));
+  const blackInRegion = regions.findIndex((r, i) => i !== 1 && r === regions[1]);
+  const givens = new Array(81).fill(0);
+  givens[blackInRegion] = 4;
+  const puzzle = { black, givens, regions };
+  const values = new Array(81).fill(0);
+  values[1] = 4;
+  assert.ok(Straights.getConflicts(puzzle, values).includes(1));
+});
+
+for (const difficulty of ['easy', 'medium', 'hard']) {
+  test(`jigsaw generator (${difficulty}) creates uniquely solvable puzzles`, () => {
+    for (let seed = 1; seed <= 3; seed++) {
+      const p = Straights.generatePuzzle(difficulty, Straights.createRng(seed), { jigsaw: true });
+      assert.ok(Straights.regionsAreConnected(p.regions));
+      assert.equal(Straights.countSolutions(p, 2), 1, `seed ${seed}`);
+      assert.equal(Straights.isSolved(p, p.solution), true, `seed ${seed}`);
+      if (difficulty !== 'hard') assert.equal(Straights.solvableWithoutGuessing(p), true, `seed ${seed}`);
+      const id = Straights.puzzleToId(p);
+      assert.match(id, /^j[0-9a-zA-Z]+$/);
+      assert.ok(Straights.puzzleFromId(id), `seed ${seed}`);
+    }
+  });
+}
+
+test('hints solve easy and medium jigsaw puzzles without revealing cells', () => {
+  for (const difficulty of ['easy', 'medium']) {
+    for (let seed = 1; seed <= 3; seed++) {
+      const p = Straights.generatePuzzle(difficulty, Straights.createRng(seed), { jigsaw: true });
+      const { values, used } = playWithHints(p);
+      assert.equal(Straights.isSolved(p, values), true);
+      assert.equal(used['No simple reasoning found'], undefined, `${difficulty} ${seed}`);
+    }
+  }
+});
+
+test('jigsaw hints never eliminate the correct digit', () => {
+  for (let seed = 1; seed <= 3; seed++) {
+    const p = Straights.generatePuzzle('hard', Straights.createRng(seed), { jigsaw: true });
+    const values = p.givens.map((g, i) => (p.black[i] ? 0 : g));
+    const notes = new Array(81).fill(0);
+    for (;;) {
+      const hint = Straights.getHint(p, values, notes, p.solution);
+      if (!hint) break;
+      if (hint.place) {
+        assert.equal(hint.place.digit, p.solution[hint.place.cell]);
+        values[hint.place.cell] = hint.place.digit;
+      }
+      for (const e of hint.eliminate || []) {
+        assert.equal(e.remove & (1 << p.solution[e.cell]), 0, hint.text.join(' '));
+        notes[e.cell] = e.keep;
+      }
+    }
+  }
+});
+
+test('invalid jigsaw IDs are rejected', () => {
+  const invalid = [
+    'j0', // all cells in region 0
+    JIGSAW_ID.slice(0, -1), // truncated
+    JIGSAW_ID + '0', // number too large
+  ];
+  for (const id of invalid) {
+    assert.equal(Straights.puzzleFromId(id), null, `ID ${JSON.stringify(id)}`);
+  }
+});
+
+// --- Browser cache ---
 
 test('index.html loads straights.js with the current version tag', () => {
   // Browsers cache straights.js. When the file changes, the tag in index.html must

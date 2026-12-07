@@ -39,6 +39,10 @@ Ziffer von 1 bis 9, keine Ziffer steht doppelt in einer Zeile oder Spalte (auch 
 Feldern mit Ziffer). Jede zusammenhängende waagerechte oder senkrechte Reihe weißer Felder bildet
 eine Straße: lückenlos aufeinanderfolgende Ziffern in beliebiger Reihenfolge.
 
+Es gibt zwei Varianten: **Jigsaw** (Standard) teilt das Feld zusätzlich in 9 unregelmäßige Bereiche
+zu je 9 Feldern (blau umrandet); auch in einem Bereich darf keine Ziffer doppelt stehen.
+**Classic** ist die Variante ohne Bereiche.
+
 Die Oberfläche von Straights ist englisch (im Gegensatz zum Rest der Seite).
 
 - `straights/index.html` – Spielfeld und Bedienung (Ziffernfeld, Notizen, Rückgängig, Tastatur)
@@ -53,7 +57,7 @@ compartment, Narrowing the straight, Sure digits, Naked pair, Straight doesn't f
 Greift keine, kann ein Feld aufgedeckt werden.
 
 Rätsel-Links funktionieren wie bei Alberi: `/straights/<ID>`, die ID enthält das ganze Rätsel
-(schwarze Felder und Vorgaben). Auch hier muss die Versionskennung in `straights.js?v=<Kennung>`
+(schwarze Felder, Vorgaben und bei Jigsaw die Bereiche). Classic-IDs beginnen mit `9`, Jigsaw-IDs mit `j`. Auch hier muss die Versionskennung in `straights.js?v=<Kennung>`
 nach jeder Änderung an `straights.js` angepasst werden.
 
 ### Mandelbrot (`mandelbrot/`)

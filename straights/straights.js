@@ -7,9 +7,13 @@
  * cells (a "compartment") must form a straight: consecutive digits without
  * gaps, in any order, e.g. 4-2-5-3.
  *
- * A puzzle is an object { black, givens }, both arrays with 81 entries
- * (row by row): black[i] is true for black cells, givens[i] is the given
- * digit (0 = empty). Black cells may have a digit.
+ * Jigsaw variant: the board is additionally divided into 9 regions of 9
+ * cells each (black cells included). No digit may appear twice in a region.
+ *
+ * A puzzle is an object { black, givens, regions? }, all arrays with 81
+ * entries (row by row): black[i] is true for black cells, givens[i] is the
+ * given digit (0 = empty), regions[i] is the region number 0-8 (jigsaw only;
+ * missing or null for the classic variant). Black cells may have a digit.
  *
  * The file works in the browser (as the global object `Straights`) and in
  * Node.js (via require), so the logic can be tested without a browser.
@@ -89,54 +93,102 @@
     return list;
   }
 
-  /** Precomputed structures for solver and checks; they depend only on the pattern of black cells. */
-  function analyze(black) {
-    const compartments = getCompartments(black);
-    const peers = [];
-    for (let i = 0; i < CELLS; i++) {
-      const r = Math.floor(i / SIZE);
-      const c = i % SIZE;
-      const list = [];
-      for (let k = 0; k < SIZE; k++) {
-        if (k !== c && !black[r * SIZE + k]) list.push(r * SIZE + k);
-        if (k !== r && !black[k * SIZE + c]) list.push(k * SIZE + c);
+  /** Cells of every region (jigsaw), as lists of cell indices; [] for the classic variant. */
+  function regionCells(regions) {
+    if (!regions) return [];
+    const list = Array.from({ length: SIZE }, function () {
+      return [];
+    });
+    for (let i = 0; i < CELLS; i++) list[regions[i]].push(i);
+    return list;
+  }
+
+  /**
+   * All units in which a digit may appear at most once: rows, columns and,
+   * for jigsaw puzzles, regions. Each unit is { cells, kind, index }.
+   */
+  function getUnits(regions) {
+    const units = [];
+    for (let k = 0; k < SIZE; k++) {
+      const row = [];
+      const col = [];
+      for (let j = 0; j < SIZE; j++) {
+        row.push(k * SIZE + j);
+        col.push(j * SIZE + k);
       }
-      peers.push(list);
+      units.push({ cells: row, kind: 'row', index: k }, { cells: col, kind: 'column', index: k });
     }
-    // For each compartment: the white cells of the same row or column outside the compartment.
+    regionCells(regions).forEach(function (cells, k) {
+      units.push({ cells: cells, kind: 'region', index: k });
+    });
+    return units;
+  }
+
+  /** The region of a compartment if all its cells lie in the same region, otherwise -1. */
+  function compartmentRegion(comp, regions) {
+    if (!regions) return -1;
+    const id = regions[comp.cells[0]];
+    return comp.cells.every(function (i) {
+      return regions[i] === id;
+    })
+      ? id
+      : -1;
+  }
+
+  /**
+   * Precomputed structures for solver and checks; they depend only on the
+   * pattern of black cells and the regions.
+   */
+  function analyze(black, regions) {
+    const compartments = getCompartments(black);
+    const units = getUnits(regions);
+    const peerSets = Array.from({ length: CELLS }, function () {
+      return new Set();
+    });
+    for (const unit of units) {
+      for (const i of unit.cells) {
+        for (const j of unit.cells) if (j !== i && !black[j]) peerSets[i].add(j);
+      }
+    }
+    const peers = peerSets.map(function (set) {
+      return Array.from(set);
+    });
+    const regionList = regionCells(regions);
+    // For each compartment: the white cells outside the compartment in the same
+    // row or column, and in the same region if the compartment lies inside one.
     const outside = compartments.map(function (comp) {
       const first = comp.cells[0];
-      const line = [];
+      const result = new Set();
       for (let k = 0; k < SIZE; k++) {
         const i = comp.horizontal
           ? Math.floor(first / SIZE) * SIZE + k
           : k * SIZE + (first % SIZE);
-        if (!black[i] && comp.cells.indexOf(i) === -1) line.push(i);
+        if (!black[i] && comp.cells.indexOf(i) === -1) result.add(i);
       }
-      return line;
+      const region = compartmentRegion(comp, regions);
+      if (region !== -1) {
+        for (const i of regionList[region]) {
+          if (!black[i] && comp.cells.indexOf(i) === -1) result.add(i);
+        }
+      }
+      return Array.from(result);
     });
-    return { compartments: compartments, peers: peers, outside: outside };
+    return { compartments: compartments, peers: peers, outside: outside, units: units };
   }
 
-  /** Initial candidates: givens are fixed, otherwise everything except black-cell digits in the row and column. */
-  function initialCandidates(puzzle) {
+  /**
+   * Initial candidates: givens are fixed, otherwise everything except the
+   * black-cell digits in the same row, column or region.
+   */
+  function initialCandidates(puzzle, info) {
     const cands = new Uint16Array(CELLS);
-    for (let i = 0; i < CELLS; i++) {
-      if (puzzle.black[i]) continue;
-      if (puzzle.givens[i]) {
-        cands[i] = 1 << puzzle.givens[i];
-        continue;
+    for (let i = 0; i < CELLS; i++) cands[i] = puzzle.black[i] ? 0 : puzzle.givens[i] ? 1 << puzzle.givens[i] : ALL;
+    for (const unit of info.units) {
+      let blackDigits = 0;
+      for (const i of unit.cells) if (puzzle.black[i] && puzzle.givens[i]) blackDigits |= 1 << puzzle.givens[i];
+      for (const i of unit.cells) {
+        if (!puzzle.black[i] && !puzzle.givens[i]) cands[i] &= ~blackDigits;
       }
-      let mask = ALL;
-      const r = Math.floor(i / SIZE);
-      const c = i % SIZE;
-      for (let k = 0; k < SIZE; k++) {
-        const a = r * SIZE + k;
-        const b = k * SIZE + c;
-        if (puzzle.black[a] && puzzle.givens[a]) mask &= ~(1 << puzzle.givens[a]);
-        if (puzzle.black[b] && puzzle.givens[b]) mask &= ~(1 << puzzle.givens[b]);
-      }
-      cands[i] = mask;
     }
     return cands;
   }
@@ -252,7 +304,7 @@
   function findSolutions(puzzle, limit, options) {
     const opts = options || {};
     const max = limit || Infinity;
-    const info = opts.info || analyze(puzzle.black);
+    const info = opts.info || analyze(puzzle.black, puzzle.regions);
     const solutions = [];
     let nodes = 0;
     let aborted = false;
@@ -288,7 +340,7 @@
       }
     }
 
-    search(initialCandidates(puzzle));
+    search(initialCandidates(puzzle, info));
     if (aborted) solutions.aborted = true;
     return solutions;
   }
@@ -305,36 +357,34 @@
 
   /** True if the puzzle can be solved completely by logical deductions alone (without guessing). */
   function solvableWithoutGuessing(puzzle, info) {
-    const cands = initialCandidates(puzzle);
-    return propagate(cands, info || analyze(puzzle.black)) && isComplete(cands, puzzle.black);
+    const analysis = info || analyze(puzzle.black, puzzle.regions);
+    const cands = initialCandidates(puzzle, analysis);
+    return propagate(cands, analysis) && isComplete(cands, puzzle.black);
   }
 
   /**
    * Checks a (partially) filled state. `values` has 81 entries: the digit in
    * every white cell (given or entered, 0 = empty).
    * Returns the indices of all cells that break a rule: duplicate digits in a
-   * row or column, and completely filled compartments that are not a straight.
+   * row, column or region, and completely filled compartments that are not a straight.
    */
   function getConflicts(puzzle, values) {
     const digit = function (i) {
       return puzzle.black[i] ? puzzle.givens[i] : values[i];
     };
     const bad = new Set();
-    for (let line = 0; line < SIZE; line++) {
-      for (const horizontal of [true, false]) {
-        const seen = new Map();
-        for (let k = 0; k < SIZE; k++) {
-          const i = horizontal ? line * SIZE + k : k * SIZE + line;
-          const d = digit(i);
-          if (!d) continue;
-          if (!seen.has(d)) seen.set(d, []);
-          seen.get(d).push(i);
-        }
-        for (const cells of seen.values()) {
-          if (cells.length > 1) cells.forEach(function (i) {
-            bad.add(i);
-          });
-        }
+    for (const unit of getUnits(puzzle.regions)) {
+      const seen = new Map();
+      for (const i of unit.cells) {
+        const d = digit(i);
+        if (!d) continue;
+        if (!seen.has(d)) seen.set(d, []);
+        seen.get(d).push(i);
+      }
+      for (const cells of seen.values()) {
+        if (cells.length > 1) cells.forEach(function (i) {
+          bad.add(i);
+        });
       }
     }
     for (const comp of getCompartments(puzzle.black)) {
@@ -361,10 +411,10 @@
     return getConflicts(puzzle, values).length === 0;
   }
 
-  /** Random, point-symmetric pattern of black cells. */
-  function randomBlackPattern(rng) {
+  /** Random, point-symmetric pattern of black cells (between `min` and `max` of them). */
+  function randomBlackPattern(rng, min, max) {
     const black = new Array(CELLS).fill(false);
-    const target = 18 + Math.floor(rng() * 9); // 18 to 26 black cells
+    const target = min + Math.floor(rng() * (max - min + 1));
     let count = 0;
     for (const i of shuffle(Array.from({ length: 41 }, function (_, k) {
       return k;
@@ -376,44 +426,122 @@
     return black;
   }
 
-  const MIN_GIVENS_EASY = 22;
+  /** True if every region is connected (via edges only). */
+  function regionsAreConnected(regions) {
+    for (const cells of regionCells(regions)) {
+      if (!cells.length) return false;
+      const seen = new Set([cells[0]]);
+      const stack = [cells[0]];
+      while (stack.length) {
+        const i = stack.pop();
+        for (const j of neighbours(i)) {
+          if (regions[j] === regions[i] && !seen.has(j)) {
+            seen.add(j);
+            stack.push(j);
+          }
+        }
+      }
+      if (seen.size !== cells.length) return false;
+    }
+    return true;
+  }
+
+  function neighbours(i) {
+    const r = Math.floor(i / SIZE);
+    const c = i % SIZE;
+    const list = [];
+    if (r > 0) list.push(i - SIZE);
+    if (r < SIZE - 1) list.push(i + SIZE);
+    if (c > 0) list.push(i - 1);
+    if (c < SIZE - 1) list.push(i + 1);
+    return list;
+  }
 
   /**
-   * Generates a puzzle with exactly one solution. Returns { black, givens, solution }.
+   * Random jigsaw regions: start from the nine 3×3 boxes and repeatedly swap
+   * two neighbouring cells of different regions, keeping every region connected.
+   */
+  function randomRegions(rng) {
+    const regions = [];
+    for (let i = 0; i < CELLS; i++) {
+      regions.push(Math.floor(Math.floor(i / SIZE) / 3) * 3 + Math.floor((i % SIZE) / 3));
+    }
+    let swaps = 0;
+    for (let attempt = 0; attempt < 5000 && swaps < 150; attempt++) {
+      const a = Math.floor(rng() * CELLS);
+      const options = neighbours(a);
+      const b = options[Math.floor(rng() * options.length)];
+      if (regions[a] === regions[b]) continue;
+      // Swapping a with a neighbour c of b keeps both region sizes at 9.
+      const others = [];
+      for (let c = 0; c < CELLS; c++) {
+        if (regions[c] === regions[b] && c !== b) {
+          if (neighbours(c).some(function (n) {
+            return regions[n] === regions[a];
+          })) others.push(c);
+        }
+      }
+      if (!others.length) continue;
+      const c = others[Math.floor(rng() * others.length)];
+      // a joins b's region, c joins a's region.
+      const ra = regions[a];
+      const rb = regions[b];
+      regions[a] = rb;
+      regions[c] = ra;
+      if (regionsAreConnected(regions)) swaps++;
+      else {
+        regions[a] = ra;
+        regions[c] = rb;
+      }
+    }
+    return regions;
+  }
+
+  const MIN_GIVENS_EASY = 22;
+  const HARD_SEARCH_LIMIT = 20000;
+
+  /**
+   * Generates a puzzle with exactly one solution. Returns { black, givens, regions, solution }
+   * (regions is null for the classic variant; pass { jigsaw: true } as options for jigsaw).
    * Difficulty:
    *   "easy":   solvable without guessing, at least 22 givens in white cells
    *   "medium": solvable without guessing, as few givens as possible
    *   "hard":   unique solution, but not solvable with the simple deductions of
    *             `propagate` alone (if possible; otherwise like "medium" with fewer givens)
    */
-  function generatePuzzle(difficulty, rng) {
+  function generatePuzzle(difficulty, rng, options) {
     const random = rng || Math.random;
+    const jigsaw = Boolean(options && options.jigsaw);
     const level = difficulty === 'easy' || difficulty === 'hard' ? difficulty : 'medium';
-    for (let round = 0; ; round++) {
-      const black = randomBlackPattern(random);
-      const info = analyze(black);
-      const empty = { black: black, givens: new Array(CELLS).fill(0) };
-      const found = findSolutions(empty, 1, { info: info, rng: random, maxNodes: 2000 });
+    let regions = null;
+    for (let round = 0, attempt = 0; ; attempt++) {
+      // Most combinations of regions and black cells have no solution at all, so
+      // jigsaw tries many cheap, short searches: a new region layout every 10
+      // attempts, a little more black cells, and a small search limit.
+      if (jigsaw && attempt % 10 === 0) regions = randomRegions(random);
+      const black = jigsaw ? randomBlackPattern(random, 22, 30) : randomBlackPattern(random, 18, 26);
+      const info = analyze(black, regions);
+      const empty = { black: black, givens: new Array(CELLS).fill(0), regions: regions };
+      const found = findSolutions(empty, 1, { info: info, rng: random, maxNodes: jigsaw ? 300 : 2000 });
       if (!found.length) continue;
       const solution = found[0];
 
-      // Give some black cells a digit that is missing from their row and column.
+      // Give some black cells a digit that is missing from their row, column and region.
       const givens = solution.slice();
       for (let i = 0; i < CELLS; i++) {
         if (!black[i] || random() > 0.35) continue;
-        const r = Math.floor(i / SIZE);
-        const c = i % SIZE;
         let free = ALL;
-        for (let k = 0; k < SIZE; k++) {
-          free &= ~(1 << givens[r * SIZE + k]) & ~(1 << givens[k * SIZE + c]);
+        for (const unit of info.units) {
+          if (unit.cells.indexOf(i) === -1) continue;
+          for (const j of unit.cells) free &= ~(1 << givens[j]);
         }
-        const options = digitsOf(free);
-        if (options.length) givens[i] = options[Math.floor(random() * options.length)];
+        const choices = digitsOf(free);
+        if (choices.length) givens[i] = choices[Math.floor(random() * choices.length)];
       }
       for (let i = 0; i < CELLS; i++) solution[i] = black[i] ? givens[i] : solution[i];
 
       // Remove givens from white cells as long as the puzzle stays uniquely (or logically) solvable.
-      const puzzle = { black: black, givens: givens };
+      const puzzle = { black: black, givens: givens, regions: regions };
       const whites = [];
       for (let i = 0; i < CELLS; i++) if (!black[i]) whites.push(i);
       let left = whites.length;
@@ -421,15 +549,20 @@
         if (level === 'easy' && left <= MIN_GIVENS_EASY) break;
         const keep = givens[i];
         givens[i] = 0;
-        const ok =
-          level === 'hard'
-            ? findSolutions(puzzle, 2, { info: info }).length === 1
-            : solvableWithoutGuessing(puzzle, info);
+        let ok;
+        if (level === 'hard') {
+          // Bounded search: the uniqueness of the final puzzle must be quick to prove,
+          // because puzzleFromId checks it again (with a larger limit) when a link is opened.
+          const found = findSolutions(puzzle, 2, { info: info, maxNodes: HARD_SEARCH_LIMIT });
+          ok = found.length === 1 && !found.aborted;
+        } else {
+          ok = solvableWithoutGuessing(puzzle, info);
+        }
         if (ok) left--;
         else givens[i] = keep;
       }
-      if (level === 'hard' && round < 20 && solvableWithoutGuessing(puzzle, info)) continue;
-      return { black: black, givens: givens, solution: solution };
+      if (level === 'hard' && ++round < 20 && solvableWithoutGuessing(puzzle, info)) continue;
+      return { black: black, givens: givens, regions: regions, solution: solution };
     }
   }
 
@@ -438,15 +571,29 @@
    *
    * The ID contains the puzzle itself, so shared links stay valid even after
    * changes to the generator:
-   *   1st character: "9" (board size)
+   *   1st character: "9" (classic) or "j" (jigsaw)
    *   rest:          every cell (row by row) as a number in base 20, written
    *                  in base 62 (0-9, a-z, A-Z). Cell values: 0 = white and empty,
    *                  1-9 = white with a given, 10 = black, 11-19 = black with digit 1-9.
+   *                  For jigsaw, the region of every cell (base 9, regions renumbered
+   *                  in order of first appearance) comes first, in the same number.
    */
   const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
+  /** Renumbers regions in order of first appearance, so equal layouts get equal IDs. */
+  function normalizeRegions(regions) {
+    const mapping = new Map();
+    return regions.map(function (id) {
+      if (!mapping.has(id)) mapping.set(id, mapping.size);
+      return mapping.get(id);
+    });
+  }
+
   function puzzleToId(puzzle) {
     let value = 0n;
+    if (puzzle.regions) {
+      for (const id of normalizeRegions(puzzle.regions)) value = value * 9n + BigInt(id);
+    }
     for (let i = 0; i < CELLS; i++) {
       const code = puzzle.black[i] ? 10 + puzzle.givens[i] : puzzle.givens[i];
       value = value * 20n + BigInt(code);
@@ -456,15 +603,16 @@
       digits = ID_ALPHABET[Number(value % 62n)] + digits;
       value /= 62n;
     } while (value > 0n);
-    return '9' + digits;
+    return (puzzle.regions ? 'j' : '9') + digits;
   }
 
   /**
-   * Reads a puzzle from an ID. Returns { black, givens }, or null if the ID
-   * is invalid or does not describe a puzzle with exactly one solution.
+   * Reads a puzzle from an ID. Returns { black, givens, regions }, or null if
+   * the ID is invalid or does not describe a puzzle with exactly one solution.
    */
   function puzzleFromId(id) {
-    if (typeof id !== 'string' || !/^9[0-9a-zA-Z]{1,70}$/.test(id)) return null;
+    if (typeof id !== 'string' || !/^[9j][0-9a-zA-Z]{1,130}$/.test(id)) return null;
+    const jigsaw = id[0] === 'j';
     let value = 0n;
     for (const char of id.slice(1)) value = value * 62n + BigInt(ID_ALPHABET.indexOf(char));
     const black = new Array(CELLS);
@@ -475,8 +623,22 @@
       black[i] = code >= 10;
       givens[i] = code >= 10 ? code - 10 : code;
     }
+    let regions = null;
+    if (jigsaw) {
+      regions = new Array(CELLS);
+      for (let i = CELLS - 1; i >= 0; i--) {
+        regions[i] = Number(value % 9n);
+        value /= 9n;
+      }
+      const sizes = new Array(SIZE).fill(0);
+      for (const r of regions) sizes[r]++;
+      if (sizes.some(function (n) {
+        return n !== SIZE;
+      })) return null; // every region needs exactly 9 cells
+      if (!regionsAreConnected(regions)) return null;
+    }
     if (value !== 0n) return null; // number too large for a 9×9 board
-    const puzzle = { black: black, givens: givens };
+    const puzzle = { black: black, givens: givens, regions: regions };
     if (puzzleToId(puzzle) !== id) return null; // accept only the canonical spelling
     const found = findSolutions(puzzle, 2, { maxNodes: 200000 });
     if (found.length !== 1 || found.aborted) return null;
@@ -544,19 +706,27 @@
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  /** Candidates from the player's point of view: everything not in the row/column and allowed by the notes. */
+  /** Candidates from the player's point of view: everything not in the row/column/region and allowed by the notes. */
   function playerCandidates(puzzle, values, notes) {
     const digit = function (i) {
       return puzzle.black[i] ? puzzle.givens[i] : values[i];
     };
+    const regionOf = function (i) {
+      return puzzle.regions ? puzzle.regions[i] : -1;
+    };
     const rowSeen = new Array(SIZE).fill(0);
     const colSeen = new Array(SIZE).fill(0);
+    const regionSeen = new Array(SIZE).fill(0);
     for (let i = 0; i < CELLS; i++) {
       const d = digit(i);
       if (!d) continue;
       rowSeen[rowOf(i)] |= 1 << d;
       colSeen[colOf(i)] |= 1 << d;
+      if (puzzle.regions) regionSeen[regionOf(i)] |= 1 << d;
     }
+    const regionMask = function (i) {
+      return puzzle.regions ? regionSeen[regionOf(i)] : 0;
+    };
     const cands = new Uint16Array(CELLS);
     for (let i = 0; i < CELLS; i++) {
       if (puzzle.black[i]) continue;
@@ -564,18 +734,27 @@
         cands[i] = 1 << digit(i);
         continue;
       }
-      let mask = ALL & ~rowSeen[rowOf(i)] & ~colSeen[colOf(i)];
+      let mask = ALL & ~rowSeen[rowOf(i)] & ~colSeen[colOf(i)] & ~regionMask(i);
       if (notes && notes[i]) mask &= notes[i];
       cands[i] = mask;
     }
-    return { cands: cands, digit: digit, rowSeen: rowSeen, colSeen: colSeen, notes: notes };
+    return {
+      cands: cands,
+      digit: digit,
+      rowSeen: rowSeen,
+      colSeen: colSeen,
+      regionMask: regionMask,
+      regions: puzzle.regions || null,
+      notes: notes,
+    };
   }
 
   /** Why the digits in `mask` are impossible in cell i, e.g. "3 and 4 are already in row 2". */
   function exclusionReason(i, mask, state) {
     const inRow = mask & state.rowSeen[rowOf(i)];
     const inCol = mask & state.colSeen[colOf(i)] & ~inRow;
-    const byNotes = mask & ~inRow & ~inCol;
+    const inRegion = mask & state.regionMask(i) & ~inRow & ~inCol;
+    const byNotes = mask & ~inRow & ~inCol & ~inRegion;
     const verb = function (m) {
       return popcount(m) === 1 ? ' is' : ' are';
     };
@@ -585,6 +764,7 @@
     const parts = [];
     if (inRow) parts.push(the(inRow) + digitList(inRow) + verb(inRow) + ' already in row ' + (rowOf(i) + 1));
     if (inCol) parts.push(the(inCol) + digitList(inCol) + verb(inCol) + ' already in column ' + (colOf(i) + 1));
+    if (inRegion) parts.push(the(inRegion) + digitList(inRegion) + verb(inRegion) + ' already in its region');
     if (byNotes) parts.push('your notes exclude ' + digitList(byNotes));
     return parts.join('; ');
   }
@@ -597,6 +777,9 @@
     }
     if (!comp.horizontal && state.colSeen[colOf(first)] & (1 << d)) {
       return 'the ' + d + ' is already in column ' + (colOf(first) + 1);
+    }
+    if (state.regions && compartmentRegion(comp, state.regions) !== -1 && state.regionMask(first) & (1 << d)) {
+      return 'the ' + d + ' is already in the region of this compartment';
     }
     return 'no cell can hold the ' + d + ' (' + comp.cells.map(function (i) {
       const v = state.digit(i);
@@ -723,7 +906,8 @@
       const c = colOf(i);
       const inRow = state.rowSeen[r] & ~(1 << d);
       const inCol = state.colSeen[c] & ~inRow & ~(1 << d);
-      const byNotes = ALL & ~state.rowSeen[r] & ~state.colSeen[c] & ~(1 << d);
+      const inRegion = state.regionMask(i) & ~inRow & ~inCol & ~(1 << d);
+      const byNotes = ALL & ~state.rowSeen[r] & ~state.colSeen[c] & ~state.regionMask(i) & ~(1 << d);
       const text = [];
       const the = function (m) {
         return popcount(m) === 1 ? 'the ' : '';
@@ -732,13 +916,16 @@
       if (inCol) {
         text.push('Column ' + (c + 1) + (inRow ? ' also contains ' : ' already contains ') + the(inCol) + digitList(inCol) + '.');
       }
+      if (inRegion) {
+        text.push('Its region' + (inRow || inCol ? ' also contains ' : ' already contains ') + the(inRegion) + digitList(inRegion) + '.');
+      }
       if (byNotes && notes && notes[i]) text.push('Your notes exclude ' + digitList(byNotes) + '.');
       text.push('So ' + cellName(i) + ' can only be ' + d + '.');
       const reasons = [];
-      for (let k = 0; k < SIZE; k++) {
-        for (const j of [r * SIZE + k, k * SIZE + c]) {
-          if (j !== i && state.digit(j) && reasons.indexOf(j) === -1) reasons.push(j);
-        }
+      for (let j = 0; j < CELLS; j++) {
+        const sameRegion = state.regions && state.regions[j] === state.regions[i];
+        if (j === i || !state.digit(j)) continue;
+        if (rowOf(j) === r || colOf(j) === c || sameRegion) reasons.push(j);
       }
       return placementHint('Single candidate', text, i, d, reasons);
     }
@@ -838,15 +1025,26 @@
       const info = compartmentRanges(comp.cells, state.cands);
       if (!info.required) continue;
       const first = comp.cells[0];
-      const removals = [];
+      const targets = [];
       for (let k = 0; k < SIZE; k++) {
-        const i = comp.horizontal ? rowOf(first) * SIZE + k : k * SIZE + colOf(first);
+        targets.push(comp.horizontal ? rowOf(first) * SIZE + k : k * SIZE + colOf(first));
+      }
+      const region = state.regions ? compartmentRegion(comp, state.regions) : -1;
+      if (region !== -1) {
+        for (let i = 0; i < CELLS; i++) {
+          if (state.regions[i] === region && targets.indexOf(i) === -1) targets.push(i);
+        }
+      }
+      const removals = [];
+      for (const i of targets) {
         if (comp.cells.indexOf(i) !== -1 || state.digit(i) || !state.cands[i]) continue;
         const remove = state.cands[i] & info.required;
         if (remove) removals.push({ cell: i, remove: remove });
       }
       if (!removals.length) continue;
-      const line = comp.horizontal ? 'row ' + (rowOf(first) + 1) : 'column ' + (colOf(first) + 1);
+      const line =
+        (comp.horizontal ? 'row ' + (rowOf(first) + 1) : 'column ' + (colOf(first) + 1)) +
+        (region !== -1 ? ' or in its region (the whole compartment lies inside one region)' : '');
       const okCount = info.ranges.filter(function (r) {
         return r.ok;
       }).length;
@@ -863,18 +1061,15 @@
     return null;
   }
 
-  function lines() {
-    const list = [];
-    for (let k = 0; k < SIZE; k++) {
-      const row = [];
-      const col = [];
-      for (let j = 0; j < SIZE; j++) {
-        row.push(k * SIZE + j);
-        col.push(j * SIZE + k);
-      }
-      list.push({ cells: row, name: 'row ' + (k + 1) }, { cells: col, name: 'column ' + (k + 1) });
-    }
-    return list;
+  /** Rows, columns and regions with a readable name for hint texts. */
+  function lines(regions) {
+    return getUnits(regions).map(function (unit) {
+      const name =
+        unit.kind === 'region'
+          ? 'the region of ' + cellName(unit.cells[0])
+          : unit.kind + ' ' + (unit.index + 1);
+      return { cells: unit.cells, name: name };
+    });
   }
 
   function combinations(list, k) {
@@ -886,9 +1081,9 @@
     return result;
   }
 
-  // 5. k cells of a row/column with only k candidates between them (naked pair, naked triple).
+  // 5. k cells of a row/column/region with only k candidates between them (naked pair, naked triple).
   function findNakedSubset(puzzle, state, k) {
-    for (const line of lines()) {
+    for (const line of lines(puzzle.regions)) {
       const open = line.cells.filter(function (i) {
         return !puzzle.black[i] && !state.digit(i);
       });
@@ -1104,6 +1299,9 @@
     SIZE: SIZE,
     createRng: createRng,
     getCompartments: getCompartments,
+    getUnits: getUnits,
+    randomRegions: randomRegions,
+    regionsAreConnected: regionsAreConnected,
     getConflicts: getConflicts,
     isSolved: isSolved,
     findSolutions: findSolutions,
