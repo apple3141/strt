@@ -1,10 +1,10 @@
-// Unit-Tests für die Spiellogik. Ausführen mit: node --test
+// Unit tests for the game logic. Run with: node --test
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Alberi = require('../alberi.js');
 
-// Ein festes 5×5-Rätsel mit genau einer Lösung (erzeugt mit Startwert 7):
-// Bäume bei (0,3) (1,0) (2,2) (3,4) (4,1).
+// A fixed 5×5 puzzle with exactly one solution (generated with seed 7):
+// trees at (0,3) (1,0) (2,2) (3,4) (4,1).
 const PUZZLE = {
   size: 5,
   regions: [
@@ -23,42 +23,42 @@ const SOLUTION = [
   { row: 4, col: 1 },
 ];
 
-test('die bekannte Lösung ist gültig', () => {
+test('the known solution is valid', () => {
   assert.deepEqual(Alberi.getConflicts(PUZZLE, SOLUTION), []);
   assert.equal(Alberi.isSolved(PUZZLE, SOLUTION), true);
 });
 
-test('das Beispielrätsel hat genau eine Lösung', () => {
+test('the sample puzzle has exactly one solution', () => {
   assert.equal(Alberi.countSolutions(PUZZLE, 10), 1);
   assert.deepEqual(Alberi.solve(PUZZLE), SOLUTION);
 });
 
-test('unvollständiges Feld ist nicht gelöst', () => {
+test('an incomplete board is not solved', () => {
   assert.equal(Alberi.isSolved(PUZZLE, SOLUTION.slice(0, 4)), false);
 });
 
-test('zwei Bäume in derselben Zeile sind ein Konflikt', () => {
+test('two trees in the same row are a conflict', () => {
   const trees = [{ row: 0, col: 0 }, { row: 0, col: 3 }];
   assert.equal(Alberi.getConflicts(PUZZLE, trees).length, 2);
 });
 
-test('zwei Bäume in derselben Spalte sind ein Konflikt', () => {
+test('two trees in the same column are a conflict', () => {
   const trees = [{ row: 0, col: 4 }, { row: 3, col: 4 }];
   assert.equal(Alberi.getConflicts(PUZZLE, trees).length, 2);
 });
 
-test('zwei Bäume im selben Bereich sind ein Konflikt', () => {
-  // (2,0) und (4,2) liegen beide in Bereich 4, in verschiedenen Zeilen und Spalten, ohne Berührung.
+test('two trees in the same region are a conflict', () => {
+  // (2,0) and (4,2) are both in region 4, in different rows and columns, not touching.
   const trees = [{ row: 2, col: 0 }, { row: 4, col: 2 }];
   assert.equal(Alberi.getConflicts(PUZZLE, trees).length, 2);
 });
 
-test('diagonal angrenzende Bäume sind ein Konflikt', () => {
+test('diagonally adjacent trees are a conflict', () => {
   const trees = [{ row: 1, col: 2 }, { row: 2, col: 3 }];
   assert.equal(Alberi.getConflicts(PUZZLE, trees).length, 2);
 });
 
-test('nur die betroffenen Bäume werden als Konflikt gemeldet', () => {
+test('only the affected trees are reported as conflicts', () => {
   const trees = [{ row: 0, col: 0 }, { row: 0, col: 2 }, { row: 2, col: 4 }];
   assert.deepEqual(Alberi.getConflicts(PUZZLE, trees), [
     { row: 0, col: 0 },
@@ -66,7 +66,7 @@ test('nur die betroffenen Bäume werden als Konflikt gemeldet', () => {
   ]);
 });
 
-test('ein Rätsel ohne Lösung wird erkannt', () => {
+test('a puzzle without a solution is detected', () => {
   const puzzle = {
     size: 4,
     regions: [
@@ -80,37 +80,37 @@ test('ein Rätsel ohne Lösung wird erkannt', () => {
   assert.equal(Alberi.solve(puzzle), null);
 });
 
-test('der Zufallsgenerator ist mit gleichem Startwert reproduzierbar', () => {
+test('the random number generator is reproducible with the same seed', () => {
   const a = Alberi.generatePuzzle(7, Alberi.createRng(42));
   const b = Alberi.generatePuzzle(7, Alberi.createRng(42));
   assert.deepEqual(a, b);
 });
 
 for (const size of [4, 5, 6, 7, 8, 9, 10]) {
-  test(`erzeugte ${size}×${size}-Rätsel sind gültig und eindeutig`, () => {
+  test(`generated ${size}×${size} puzzles are valid and unique`, () => {
     for (let seed = 1; seed <= 15; seed++) {
       const puzzle = Alberi.generatePuzzle(size, Alberi.createRng(seed));
       const regionIds = new Set(puzzle.regions.flat());
       assert.equal(regionIds.size, size, 'genau so viele Bereiche wie Zeilen');
-      assert.ok(Alberi.regionsAreConnected(puzzle), 'Bereiche sind zusammenhängend');
-      assert.ok(Alberi.isSolved(puzzle, puzzle.solution), 'mitgelieferte Lösung ist gültig');
-      assert.equal(Alberi.countSolutions(puzzle, 2), 1, 'genau eine Lösung');
+      assert.ok(Alberi.regionsAreConnected(puzzle), 'regions are connected');
+      assert.ok(Alberi.isSolved(puzzle, puzzle.solution), 'included solution is valid');
+      assert.equal(Alberi.countSolutions(puzzle, 2), 1, 'exactly one solution');
     }
   });
 }
 
-test('zu kleine Felder werden abgelehnt', () => {
+test('boards that are too small are rejected', () => {
   assert.throws(() => Alberi.generatePuzzle(3));
 });
 
-// --- Rätsel-IDs zum Teilen ---
+// --- Puzzle IDs for sharing ---
 
-test('ein Rätsel hat eine feste ID (geteilte Links bleiben gültig)', () => {
-  // Diese ID darf sich nie ändern, sonst funktionieren alte Links nicht mehr.
+test('a puzzle has a fixed ID (shared links stay valid)', () => {
+  // This ID must never change, otherwise old links stop working.
   assert.equal(Alberi.puzzleToId(PUZZLE), '52Cxr1dr7Y');
 });
 
-test('aus der ID entsteht wieder dasselbe Rätsel', () => {
+test('the ID yields the same puzzle again', () => {
   const puzzle = Alberi.puzzleFromId('52Cxr1dr7Y');
   assert.deepEqual(puzzle, {
     size: 5,
@@ -125,7 +125,7 @@ test('aus der ID entsteht wieder dasselbe Rätsel', () => {
   assert.ok(Alberi.isSolved(puzzle, SOLUTION));
 });
 
-test('umbenannte Bereiche ergeben dieselbe ID', () => {
+test('renumbered regions give the same ID', () => {
   const swap = { 0: 4, 1: 3, 2: 2, 3: 1, 4: 0 };
   const renamed = {
     size: 5,
@@ -135,32 +135,32 @@ test('umbenannte Bereiche ergeben dieselbe ID', () => {
 });
 
 for (const size of [4, 5, 6, 7, 8, 9, 10]) {
-  test(`IDs von ${size}×${size}-Rätseln funktionieren hin und zurück`, () => {
+  test(`IDs of ${size}×${size} puzzles round-trip`, () => {
     for (let seed = 1; seed <= 10; seed++) {
       const generated = Alberi.generatePuzzle(size, Alberi.createRng(seed));
       const id = Alberi.puzzleToId(generated);
-      assert.match(id, /^[0-9a-zA-Z]+$/, 'nur Buchstaben und Ziffern (URL-sicher)');
+      assert.match(id, /^[0-9a-zA-Z]+$/, 'only letters and digits (URL-safe)');
       const loaded = Alberi.puzzleFromId(id);
-      assert.ok(loaded, `ID ${id} wird gelesen`);
+      assert.ok(loaded, `ID ${id} is read`);
       assert.equal(loaded.size, size);
       assert.equal(Alberi.puzzleToId(loaded), id);
-      assert.ok(Alberi.isSolved(loaded, generated.solution), 'die Lösung passt weiterhin');
+      assert.ok(Alberi.isSolved(loaded, generated.solution), 'the solution still fits');
     }
   });
 }
 
-test('ungültige IDs werden abgelehnt', () => {
+test('invalid IDs are rejected', () => {
   const invalid = [
     undefined,
     '',
     '5',
-    '5-abc', // unerlaubte Zeichen
-    '3abc', // zu klein
-    'b0000', // zu groß (11)
-    '52Cxr1dr7Y0', // Zahl zu groß für ein 5×5-Feld
-    '52Cxr1dr7Z', // Feld beschädigt: Bereiche passen nicht mehr
-    '5dxPbmeCKi', // gültiges Feld, aber 7 Lösungen
-    '50', // nur ein Bereich
+    '5-abc', // invalid characters
+    '3abc', // too small
+    'b0000', // too large (11)
+    '52Cxr1dr7Y0', // number too large for a 5×5 board
+    '52Cxr1dr7Z', // board corrupted: regions no longer fit
+    '5dxPbmeCKi', // valid board, but 7 solutions
+    '50', // only one region
   ];
   for (const id of invalid) {
     assert.equal(Alberi.puzzleFromId(id), null, `ID ${JSON.stringify(id)}`);
@@ -169,9 +169,9 @@ test('ungültige IDs werden abgelehnt', () => {
 
 // --- Browser-Cache ---
 
-test('index.html lädt alberi.js mit aktueller Versionskennung', () => {
-  // Browser speichern alberi.js zwischen. Ändert sich die Datei, muss sich die
-  // Kennung in index.html ändern, sonst läuft die neue Seite mit altem Skript.
+test('index.html loads alberi.js with the current version tag', () => {
+  // Browsers cache alberi.js. When the file changes, the tag in index.html must
+  // change too, otherwise the new page runs with the old script.
   const fs = require('node:fs');
   const path = require('node:path');
   const crypto = require('node:crypto');
@@ -184,13 +184,13 @@ test('index.html lädt alberi.js mit aktueller Versionskennung', () => {
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   assert.ok(
     html.includes(`<script src="alberi.js?v=${hash}"></script>`),
-    `In alberi/index.html muss stehen: <script src="alberi.js?v=${hash}"></script>`
+    `alberi/index.html must contain: <script src="alberi.js?v=${hash}"></script>`
   );
 });
 
-// --- Zeitanzeige ---
+// --- Timer display ---
 
-test('Dauer wird als m:ss bzw. h:mm:ss angezeigt', () => {
+test('durations are shown as m:ss or h:mm:ss', () => {
   assert.equal(Alberi.formatDuration(0), '0:00');
   assert.equal(Alberi.formatDuration(999), '0:00');
   assert.equal(Alberi.formatDuration(1000), '0:01');
