@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -133,31 +133,31 @@
   </style>
 </head>
 <body>
-  <a class="back" href="../">← Alle Spiele</a>
+  <a class="back" href="../">← All games</a>
   <h1>Straights</h1>
   <p class="rules">
-    Trage in jedes weiße Feld eine Ziffer von 1 bis 9 ein. In keiner Zeile und Spalte darf
-    eine Ziffer doppelt stehen – auch nicht in den schwarzen Feldern. Jede zusammenhängende
-    Reihe weißer Felder (waagerecht oder senkrecht) bildet eine Straße: Ziffern ohne Lücke,
-    in beliebiger Reihenfolge, z. B. 4-2-5-3.
+    Fill every white cell with a digit from 1 to 9. No digit may appear twice in a row or
+    column – including the digits in black cells. Every unbroken run of white cells
+    (horizontal or vertical) forms a straight: consecutive digits without gaps, in any
+    order, e.g. 4-2-5-3.
   </p>
 
   <div class="controls">
     <label>
-      Schwierigkeit
+      Difficulty
       <select id="difficulty">
-        <option value="leicht">leicht</option>
-        <option value="mittel" selected>mittel</option>
-        <option value="schwer">schwer</option>
+        <option value="easy">easy</option>
+        <option value="medium" selected>medium</option>
+        <option value="hard">hard</option>
       </select>
     </label>
-    <button id="new">Neues Rätsel</button>
-    <button id="reset">Zurücksetzen</button>
+    <button id="new">New puzzle</button>
+    <button id="reset">Reset</button>
   </div>
 
   <p id="message" role="alert"></p>
-  <p id="timer" aria-label="Zeit">⏱ 0:00</p>
-  <div id="board" role="grid" aria-label="Spielfeld" tabindex="0"></div>
+  <p id="timer" aria-label="Time">⏱ 0:00</p>
+  <div id="board" role="grid" aria-label="Board" tabindex="0"></div>
 
   <div id="pad">
     <button data-digit="1">1</button>
@@ -169,10 +169,10 @@
     <button data-digit="7">7</button>
     <button data-digit="8">8</button>
     <button data-digit="9">9</button>
-    <button data-digit="0" class="wide" aria-label="Löschen">⌫</button>
-    <button id="notes-toggle" class="wide" aria-pressed="false" style="grid-column: span 2">✏️ Notizen</button>
-    <button id="hint-button" class="wide">💡 Tipp</button>
-    <button id="undo" class="wide" style="grid-column: span 2">↶ Rückgängig</button>
+    <button data-digit="0" class="wide" aria-label="Erase">⌫</button>
+    <button id="notes-toggle" class="wide" aria-pressed="false" style="grid-column: span 2">✏️ Notes</button>
+    <button id="hint-button" class="wide">💡 Hint</button>
+    <button id="undo" class="wide" style="grid-column: span 2">↶ Undo</button>
   </div>
 
   <section id="hint" hidden aria-live="polite">
@@ -180,26 +180,26 @@
     <ul id="hint-text"></ul>
     <div class="hint-actions">
       <button id="hint-apply"></button>
-      <button id="hint-close">Schließen</button>
+      <button id="hint-close">Close</button>
     </div>
   </section>
 
   <p id="status" role="status"></p>
   <p class="help">
-    Feld antippen, dann Ziffer wählen. Tastatur: Pfeiltasten, 1–9, Entf/0 löschen,
-    N schaltet Notizen um, H zeigt einen Tipp, Strg+Z macht rückgängig.<br>
-    💡 Tipp erklärt den nächsten logischen Schritt. Felder heißen dabei (Z Zeile, S Spalte).
+    Tap a cell, then pick a digit. Keyboard: arrow keys, 1–9, Delete/Backspace/0 to erase,
+    N toggles notes, H shows a hint, Ctrl+Z undoes.<br>
+    💡 Hint explains the next logical step. Cells are named (R row, C column).
   </p>
 
   <section class="share">
-    <h2>Rätsel teilen</h2>
+    <h2>Share this puzzle</h2>
     <div class="share-row">
-      <input id="share-link" type="text" readonly aria-label="Link zu diesem Rätsel">
-      <button id="copy">Link kopieren</button>
+      <input id="share-link" type="text" readonly aria-label="Link to this puzzle">
+      <button id="copy">Copy link</button>
     </div>
   </section>
 
-  <script src="straights.js?v=e917bb1a70"></script>
+  <script src="straights.js?v=d6f0cc0dc0"></script>
   <script>
     const N = 9;
     const boardEl = document.getElementById('board');
@@ -270,7 +270,7 @@
       puzzle = p;
       solution = null;
       shareEl.value = location.origin + gameBase + id;
-      copyEl.textContent = 'Link kopieren';
+      copyEl.textContent = 'Copy link';
       const url = gameBase + id;
       if (addToHistory) history.pushState(null, '', url);
       else history.replaceState(null, '', url);
@@ -291,7 +291,7 @@
         showPuzzle(fromId, id, false);
         return;
       }
-      if (id) messageEl.textContent = 'Dieser Rätsel-Link ist ungültig. Hier ist ein neues Rätsel.';
+      if (id) messageEl.textContent = 'This puzzle link is invalid. Here is a new puzzle.';
       const generated = Straights.generatePuzzle(difficultyEl.value);
       showPuzzle(generated, Straights.puzzleToId(generated), false);
     }
@@ -304,7 +304,7 @@
         shareEl.select();
         document.execCommand('copy');
       }
-      copyEl.textContent = 'Kopiert ✓';
+      copyEl.textContent = 'Copied ✓';
     }
 
     function reset() {
@@ -380,8 +380,8 @@
           }
           cell.appendChild(grid);
         }
-        const kind = puzzle.black[i] ? 'schwarz' : puzzle.givens[i] ? 'vorgegeben' : 'weiß';
-        cell.setAttribute('aria-label', `Zeile ${r + 1}, Spalte ${c + 1}, ${kind}: ${d || 'leer'}`);
+        const kind = puzzle.black[i] ? 'black' : puzzle.givens[i] ? 'given' : 'white';
+        cell.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}, ${kind}: ${d || 'empty'}`);
         boardEl.appendChild(cell);
       }
 
@@ -392,10 +392,10 @@
         total++;
         if (values[i]) filled++;
       }
-      const hintsUsed = hintCount === 1 ? ' mit 1 Tipp' : hintCount > 1 ? ` mit ${hintCount} Tipps` : '';
+      const hintsUsed = hintCount === 1 ? ' with 1 hint' : hintCount > 1 ? ` with ${hintCount} hints` : '';
       statusEl.textContent = solved
-        ? `Gelöst in ${Straights.formatDuration(elapsed())}${hintsUsed}! 🎉`
-        : `${filled} von ${total} Feldern ausgefüllt`;
+        ? `Solved in ${Straights.formatDuration(elapsed())}${hintsUsed}! 🎉`
+        : `${filled} of ${total} cells filled`;
       statusEl.className = solved ? 'solved' : '';
       notesToggleEl.setAttribute('aria-pressed', String(notesMode));
       renderHint();

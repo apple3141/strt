@@ -39,15 +39,17 @@ Ziffer von 1 bis 9, keine Ziffer steht doppelt in einer Zeile oder Spalte (auch 
 Feldern mit Ziffer). Jede zusammenhängende waagerechte oder senkrechte Reihe weißer Felder bildet
 eine Straße: lückenlos aufeinanderfolgende Ziffern in beliebiger Reihenfolge.
 
+Die Oberfläche von Straights ist englisch (im Gegensatz zum Rest der Seite).
+
 - `straights/index.html` – Spielfeld und Bedienung (Ziffernfeld, Notizen, Rückgängig, Tastatur)
 - `straights/straights.js` – Spiellogik: Regeln prüfen, Rätsel lösen und neue, eindeutig lösbare Rätsel erzeugen
-  (leicht/mittel: ohne Raten lösbar, schwer: mit weniger Vorgaben und kniffligeren Schlüssen)
+  (`easy`/`medium`: ohne Raten lösbar, `hard`: mit weniger Vorgaben und kniffligeren Schlüssen)
 - `straights/tests/` – Unit-Tests für die Spiellogik
 
-Der Knopf **💡 Tipp** erklärt den nächsten logischen Schritt für den aktuellen Spielstand
+Der Knopf **💡 Hint** erklärt den nächsten logischen Schritt für den aktuellen Spielstand
 (`Straights.getHint`). Er meldet zuerst Fehler (falsche Ziffern, Notizen ohne die richtige Ziffer)
-und probiert dann Techniken von einfach nach schwer: nur eine Ziffer möglich, Ziffer muss in den
-Abschnitt, Straße eingrenzen, sichere Ziffern, nacktes Paar, Straße passt nicht, nackter Dreier.
+und probiert dann Techniken von einfach nach schwer: Single candidate, Digit must be in the
+compartment, Narrowing the straight, Sure digits, Naked pair, Straight doesn't fit, Naked triple.
 Greift keine, kann ein Feld aufgedeckt werden.
 
 Rätsel-Links funktionieren wie bei Alberi: `/straights/<ID>`, die ID enthält das ganze Rätsel

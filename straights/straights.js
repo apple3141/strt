@@ -382,14 +382,14 @@
   /**
    * Erzeugt ein Rätsel mit genau einer Lösung. Liefert { black, givens, solution }.
    * Schwierigkeit:
-   *   "leicht": ohne Raten lösbar, mindestens 22 Vorgaben in weißen Feldern
-   *   "mittel": ohne Raten lösbar, so wenige Vorgaben wie möglich
-   *   "schwer": eindeutig lösbar, aber nicht allein mit den einfachen Schlüssen
-   *             von `propagate` (wenn möglich; sonst wie "mittel" mit weniger Vorgaben)
+   *   "easy":   ohne Raten lösbar, mindestens 22 Vorgaben in weißen Feldern
+   *   "medium": ohne Raten lösbar, so wenige Vorgaben wie möglich
+   *   "hard":   eindeutig lösbar, aber nicht allein mit den einfachen Schlüssen
+   *             von `propagate` (wenn möglich; sonst wie "medium" mit weniger Vorgaben)
    */
   function generatePuzzle(difficulty, rng) {
     const random = rng || Math.random;
-    const level = difficulty === 'leicht' || difficulty === 'schwer' ? difficulty : 'mittel';
+    const level = difficulty === 'easy' || difficulty === 'hard' ? difficulty : 'medium';
     for (let round = 0; ; round++) {
       const black = randomBlackPattern(random);
       const info = analyze(black);
@@ -419,17 +419,17 @@
       for (let i = 0; i < CELLS; i++) if (!black[i]) whites.push(i);
       let left = whites.length;
       for (const i of shuffle(whites, random)) {
-        if (level === 'leicht' && left <= MIN_GIVENS_EASY) break;
+        if (level === 'easy' && left <= MIN_GIVENS_EASY) break;
         const keep = givens[i];
         givens[i] = 0;
         const ok =
-          level === 'schwer'
+          level === 'hard'
             ? findSolutions(puzzle, 2, { info: info }).length === 1
             : solvableWithoutGuessing(puzzle, info);
         if (ok) left--;
         else givens[i] = keep;
       }
-      if (level === 'schwer' && round < 20 && solvableWithoutGuessing(puzzle, info)) continue;
+      if (level === 'hard' && round < 20 && solvableWithoutGuessing(puzzle, info)) continue;
       return { black: black, givens: givens, solution: solution };
     }
   }
@@ -508,26 +508,26 @@
   }
 
   function cellName(i) {
-    return '(Z' + (rowOf(i) + 1) + ', S' + (colOf(i) + 1) + ')';
+    return '(R' + (rowOf(i) + 1) + ', C' + (colOf(i) + 1) + ')';
   }
 
   function joinList(items) {
     if (items.length <= 1) return items.join('');
-    return items.slice(0, -1).join(', ') + ' und ' + items[items.length - 1];
+    return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
   }
 
   function digitList(mask) {
     return joinList(digitsOf(mask).map(String));
   }
 
-  /** "3 oder 4" statt "3 und 4". */
+  /** "3 or 4" statt "3 and 4". */
   function digitChoice(mask) {
     const list = digitsOf(mask).map(String);
     if (list.length <= 1) return list.join('');
-    return list.slice(0, -1).join(', ') + ' oder ' + list[list.length - 1];
+    return list.slice(0, -1).join(', ') + ' or ' + list[list.length - 1];
   }
 
-  const NUMBER_WORDS = ['null', 'eine', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
+  const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
   function rangeText(a, len) {
     return len === 1 ? String(a) : a + '–' + (a + len - 1);
@@ -537,10 +537,10 @@
     const first = comp.cells[0];
     const last = comp.cells[comp.cells.length - 1];
     return comp.horizontal
-      ? 'der waagerechte Abschnitt in Zeile ' + (rowOf(first) + 1) +
-          ' (Spalten ' + (colOf(first) + 1) + '–' + (colOf(last) + 1) + ')'
-      : 'der senkrechte Abschnitt in Spalte ' + (colOf(first) + 1) +
-          ' (Zeilen ' + (rowOf(first) + 1) + '–' + (rowOf(last) + 1) + ')';
+      ? 'the horizontal compartment in row ' + (rowOf(first) + 1) +
+          ' (columns ' + (colOf(first) + 1) + '–' + (colOf(last) + 1) + ')'
+      : 'the vertical compartment in column ' + (colOf(first) + 1) +
+          ' (rows ' + (rowOf(first) + 1) + '–' + (rowOf(last) + 1) + ')';
   }
 
   function capitalize(text) {
@@ -574,18 +574,21 @@
     return { cands: cands, digit: digit, rowSeen: rowSeen, colSeen: colSeen, notes: notes };
   }
 
-  /** Warum die Ziffern in `mask` in Feld i nicht möglich sind, z. B. "3 und 4 stehen schon in Zeile 2". */
+  /** Warum die Ziffern in `mask` in Feld i nicht möglich sind, z. B. "3 and 4 are already in row 2". */
   function exclusionReason(i, mask, state) {
     const inRow = mask & state.rowSeen[rowOf(i)];
     const inCol = mask & state.colSeen[colOf(i)] & ~inRow;
     const byNotes = mask & ~inRow & ~inCol;
     const verb = function (m) {
-      return popcount(m) === 1 ? ' steht' : ' stehen';
+      return popcount(m) === 1 ? ' is' : ' are';
+    };
+    const the = function (m) {
+      return popcount(m) === 1 ? 'the ' : '';
     };
     const parts = [];
-    if (inRow) parts.push(digitList(inRow) + verb(inRow) + ' schon in Zeile ' + (rowOf(i) + 1));
-    if (inCol) parts.push(digitList(inCol) + verb(inCol) + ' schon in Spalte ' + (colOf(i) + 1));
-    if (byNotes) parts.push('deine Notizen schließen ' + digitList(byNotes) + ' aus');
+    if (inRow) parts.push(the(inRow) + digitList(inRow) + verb(inRow) + ' already in row ' + (rowOf(i) + 1));
+    if (inCol) parts.push(the(inCol) + digitList(inCol) + verb(inCol) + ' already in column ' + (colOf(i) + 1));
+    if (byNotes) parts.push('your notes exclude ' + digitList(byNotes));
     return parts.join('; ');
   }
 
@@ -593,14 +596,14 @@
   function missingDigitReason(comp, d, state) {
     const first = comp.cells[0];
     if (comp.horizontal && state.rowSeen[rowOf(first)] & (1 << d)) {
-      return 'die ' + d + ' steht schon in Zeile ' + (rowOf(first) + 1);
+      return 'the ' + d + ' is already in row ' + (rowOf(first) + 1);
     }
     if (!comp.horizontal && state.colSeen[colOf(first)] & (1 << d)) {
-      return 'die ' + d + ' steht schon in Spalte ' + (colOf(first) + 1);
+      return 'the ' + d + ' is already in column ' + (colOf(first) + 1);
     }
-    return 'in keinem Feld ist die ' + d + ' möglich (' + comp.cells.map(function (i) {
+    return 'no cell can hold the ' + d + ' (' + comp.cells.map(function (i) {
       const v = state.digit(i);
-      return cellName(i) + ': ' + (v ? 'dort steht die ' + v : exclusionReason(i, 1 << d, state));
+      return cellName(i) + ': ' + (v ? 'it holds the ' + v : exclusionReason(i, 1 << d, state));
     }).join('; ') + ')';
   }
 
@@ -641,8 +644,8 @@
       return rangeText(r.a, info.len);
     });
     return ok.length === 1
-      ? 'Die einzige mögliche Straße ist ' + texts[0] + '.'
-      : 'Mögliche Straßen sind ' + joinList(texts) + '.';
+      ? 'The only possible straight is ' + texts[0] + '.'
+      : 'Possible straights are ' + joinList(texts) + '.';
   }
 
   /** Begründungen für unmögliche Straßen; Straßen mit demselben Grund werden zusammengefasst. */
@@ -653,8 +656,8 @@
       if (r.badCell !== -1) {
         const d = state.digit(r.badCell);
         reason = d
-          ? 'die ' + d + ' in ' + cellName(r.badCell) + ' liegt nicht darin'
-          : cellName(r.badCell) + ' kann keine dieser Ziffern enthalten (' +
+          ? 'the ' + d + ' in ' + cellName(r.badCell) + ' lies outside'
+          : cellName(r.badCell) + " can't hold any of these digits (" +
             exclusionReason(r.badCell, r.mask, state) + ')';
       } else {
         reason = missingDigitReason(comp, r.missing, state);
@@ -665,8 +668,8 @@
     const texts = [];
     groups.forEach(function (names, reason) {
       texts.push(
-        (names.length === 1 ? 'Straße ' + names[0] + ' geht' : 'Straßen ' + joinList(names) + ' gehen') +
-          ' nicht: ' + capitalize(reason) + '.'
+        (names.length === 1 ? 'Straight ' + names[0] + ' is' : 'Straights ' + joinList(names) + ' are') +
+          ' impossible: ' + reason + '.'
       );
     });
     return texts;
@@ -687,7 +690,7 @@
     });
     return {
       technique: technique,
-      text: text.concat('Damit fallen weg: ' + summary.join('; ') + '.'),
+      text: text.concat('Eliminated: ' + summary.join('; ') + '.'),
       focus: removals.map(function (e) {
         return e.cell;
       }),
@@ -696,7 +699,7 @@
       eliminate: eliminate,
       clear: null,
       clearNotes: null,
-      applyLabel: 'In Notizen übernehmen',
+      applyLabel: 'Update notes',
     };
   }
 
@@ -710,11 +713,11 @@
       eliminate: null,
       clear: null,
       clearNotes: null,
-      applyLabel: 'Ziffer eintragen',
+      applyLabel: 'Enter digit',
     };
   }
 
-  // 1. Nur noch eine Ziffer möglich (Zeile, Spalte und Notizen schließen alle anderen aus).
+  // 1. Single candidate: nur noch eine Ziffer möglich (Zeile, Spalte und Notizen schließen alle anderen aus).
   function findNakedSingle(puzzle, state, notes) {
     for (let i = 0; i < CELLS; i++) {
       if (puzzle.black[i] || state.digit(i) || popcount(state.cands[i]) !== 1) continue;
@@ -725,25 +728,22 @@
       const inCol = state.colSeen[c] & ~inRow & ~(1 << d);
       const byNotes = ALL & ~state.rowSeen[r] & ~state.colSeen[c] & ~(1 << d);
       const text = [];
-      const stehen = function (m) {
-        return popcount(m) === 1 ? ' steht ' : ' stehen ';
+      const the = function (m) {
+        return popcount(m) === 1 ? 'the ' : '';
       };
-      const die = function (m) {
-        return popcount(m) === 1 ? 'die ' : '';
-      };
-      if (inRow) text.push('In Zeile ' + (r + 1) + stehen(inRow) + 'schon ' + die(inRow) + digitList(inRow) + '.');
+      if (inRow) text.push('Row ' + (r + 1) + ' already contains ' + the(inRow) + digitList(inRow) + '.');
       if (inCol) {
-        text.push('In Spalte ' + (c + 1) + stehen(inCol) + (inRow ? 'außerdem ' : 'schon ') + die(inCol) + digitList(inCol) + '.');
+        text.push('Column ' + (c + 1) + (inRow ? ' also contains ' : ' already contains ') + the(inCol) + digitList(inCol) + '.');
       }
-      if (byNotes && notes && notes[i]) text.push('Deine Notizen schließen ' + digitList(byNotes) + ' aus.');
-      text.push('Für ' + cellName(i) + ' bleibt also nur die ' + d + '.');
+      if (byNotes && notes && notes[i]) text.push('Your notes exclude ' + digitList(byNotes) + '.');
+      text.push('So ' + cellName(i) + ' can only be ' + d + '.');
       const reasons = [];
       for (let k = 0; k < SIZE; k++) {
         for (const j of [r * SIZE + k, k * SIZE + c]) {
           if (j !== i && state.digit(j) && reasons.indexOf(j) === -1) reasons.push(j);
         }
       }
-      return placementHint('Nur eine Ziffer möglich', text, i, d, reasons);
+      return placementHint('Single candidate', text, i, d, reasons);
     }
     return null;
   }
@@ -764,29 +764,29 @@
           return !r.ok;
         });
         const text = [
-          capitalize(compartmentName(comp)) + ' hat ' + info.len + ' Felder. ' + rangeSummary(info),
+          capitalize(compartmentName(comp)) + ' has ' + info.len + ' cells. ' + rangeSummary(info),
         ];
         if (excluded.length <= 3) text.push.apply(text, excludedRangeTexts(comp, info, excluded, state));
         text.push(
           (info.ranges.filter(function (r) {
             return r.ok;
           }).length === 1
-            ? 'Sie enthält'
-            : 'Jede davon enthält') +
-            ' die ' + d + ', also muss die ' + d + ' in diesem Abschnitt stehen.',
-          'In den anderen Feldern des Abschnitts geht die ' + d + ' nicht: ' +
+            ? 'It contains'
+            : 'Each of them contains') +
+            ' the ' + d + ', so the ' + d + ' must be in this compartment.',
+          "The " + d + " can't go in the other cells of the compartment: " +
             comp.cells
               .filter(function (i) {
                 return i !== cell;
               })
               .map(function (i) {
                 const v = state.digit(i);
-                return cellName(i) + (v ? ' ist schon mit der ' + v + ' belegt' : ': ' + exclusionReason(i, bit, state));
+                return cellName(i) + (v ? ' already holds the ' + v : ': ' + exclusionReason(i, bit, state));
               })
               .join('; ') + '.',
-          'Die ' + d + ' gehört also nach ' + cellName(cell) + '.'
+          'So the ' + d + ' goes in ' + cellName(cell) + '.'
         );
-        return placementHint('Ziffer muss in den Abschnitt', text, cell, d, comp.cells.filter(function (i) {
+        return placementHint('Digit must be in the compartment', text, cell, d, comp.cells.filter(function (i) {
           return i !== cell;
         }));
       }
@@ -813,16 +813,23 @@
       const relevant = info.ranges.filter(function (r) {
         return !r.ok && r.mask & removed;
       });
-      const text = [capitalize(compartmentName(comp)) + ' hat ' + info.len + ' Felder.']
+      const text = [capitalize(compartmentName(comp)) + ' has ' + info.len + ' cells.']
         .concat(excludedRangeTexts(comp, info, relevant, state))
-        .concat(rangeSummary(info) + ' Ziffern außerhalb davon können im Abschnitt nicht stehen.');
+        .concat(
+          rangeSummary(info) +
+            (info.ranges.filter(function (r) {
+              return r.ok;
+            }).length === 1
+              ? " Digits outside of it can't appear in the compartment."
+              : " Digits outside of them can't appear in the compartment.")
+        );
       const reasons = comp.cells.filter(function (i) {
         return state.digit(i);
       });
       relevant.forEach(function (r) {
         if (r.badCell !== -1 && reasons.indexOf(r.badCell) === -1) reasons.push(r.badCell);
       });
-      return eliminationHint('Straße eingrenzen', text, removals, state, reasons);
+      return eliminationHint('Narrowing the straight', text, removals, state, reasons);
     }
     return null;
   }
@@ -842,17 +849,19 @@
         if (remove) removals.push({ cell: i, remove: remove });
       }
       if (!removals.length) continue;
-      const line = comp.horizontal ? 'Zeile ' + (rowOf(first) + 1) : 'Spalte ' + (colOf(first) + 1);
+      const line = comp.horizontal ? 'row ' + (rowOf(first) + 1) : 'column ' + (colOf(first) + 1);
       const okCount = info.ranges.filter(function (r) {
         return r.ok;
       }).length;
       const text = [
-        capitalize(compartmentName(comp)) + ' hat ' + info.len + ' Felder. ' + rangeSummary(info),
-        (okCount === 1 ? 'Sie enthält ' : 'Jede davon enthält ') + digitList(info.required) +
-          '. Diese Ziffern müssen also in diesem Abschnitt stehen und können sonst nirgends in ' + line +
-          ' vorkommen.',
+        capitalize(compartmentName(comp)) + ' has ' + info.len + ' cells. ' + rangeSummary(info),
+        (okCount === 1 ? 'It contains ' : 'Each of them contains ') +
+          (popcount(info.required) === 1
+            ? 'the ' + digitList(info.required) + ". This digit must be in this compartment, so it can't appear anywhere else in "
+            : digitList(info.required) + ". These digits must be in this compartment, so they can't appear anywhere else in ") +
+          line + '.',
       ];
-      return eliminationHint('Sichere Ziffern', text, removals, state, comp.cells);
+      return eliminationHint('Sure digits', text, removals, state, comp.cells);
     }
     return null;
   }
@@ -866,7 +875,7 @@
         row.push(k * SIZE + j);
         col.push(j * SIZE + k);
       }
-      list.push({ cells: row, name: 'Zeile ' + (k + 1) }, { cells: col, name: 'Spalte ' + (k + 1) });
+      list.push({ cells: row, name: 'row ' + (k + 1) }, { cells: col, name: 'column ' + (k + 1) });
     }
     return list;
   }
@@ -898,14 +907,13 @@
           if (remove) removals.push({ cell: i, remove: remove });
         }
         if (!removals.length) continue;
-        const word = k === 2 ? 'Paar' : 'Dreier';
+        const word = k === 2 ? 'pair' : 'triple';
         const text = [
-          'In ' + line.name + ' können ' + joinList(group.map(cellName)) + ' nur ' + digitList(union) +
-            ' enthalten.',
-          'Diese ' + k + ' Felder teilen sich also genau diese ' + k +
-            ' Ziffern. Im Rest von ' + line.name + ' können sie nicht mehr vorkommen.',
+          'In ' + line.name + ', ' + joinList(group.map(cellName)) + ' can only hold ' + digitList(union) + '.',
+          'These ' + NUMBER_WORDS[k] + ' cells share exactly these ' + NUMBER_WORDS[k] +
+            " digits, so these digits can't appear anywhere else in " + line.name + '.',
         ];
-        return eliminationHint('Nacktes ' + word, text, removals, state, group);
+        return eliminationHint('Naked ' + word, text, removals, state, group);
       }
     }
     return null;
@@ -950,13 +958,13 @@
         if (popcount(union) >= k) continue;
         if (k === 1) {
           const i = group[0];
-          return cellName(i) + ' bräuchte ' + (popcount(rest) === 1 ? 'die ' : '') + digitChoice(rest) +
-            ', dort ' + (popcount(cands[i]) === 1 ? 'ist aber nur die ' : 'sind aber nur ') +
-            digitChoice(cands[i]) + ' möglich';
+          return cellName(i) + ' would need ' + (popcount(rest) === 1 ? 'the ' : '') + digitChoice(rest) +
+            ', but ' + (popcount(cands[i]) === 1 ? 'only the ' + digitChoice(cands[i]) + ' is' : 'only ' + digitChoice(cands[i]) + ' are') +
+            ' possible there';
         }
-        return joinList(group.map(cellName)) + ' bräuchten ' + NUMBER_WORDS[k] +
-          ' verschiedene Ziffern aus ' + digitList(rest) + ', haben davon aber zusammen nur ' +
-          (union ? digitList(union) : 'keine') + ' zur Auswahl';
+        return joinList(group.map(cellName)) + ' would need ' + NUMBER_WORDS[k] +
+          ' different digits from ' + digitList(rest) + ', but together they only have ' +
+          (union ? digitList(union) : 'none of them') + ' available';
       }
     }
     return null;
@@ -981,12 +989,12 @@
             })
             .map(function (r) {
               const why = blockingReason(comp.cells, state.cands, i, d, r.mask);
-              return 'Straße ' + rangeText(r.a, info.len) + ' scheitert, denn ' +
-                (why || 'die übrigen Felder lassen sich nicht mit verschiedenen Ziffern füllen');
+              return 'straight ' + rangeText(r.a, info.len) + ' fails because ' +
+                (why || "the remaining cells can't be filled with different digits");
             });
           details.push(
-            'Wäre in ' + cellName(i) + ' die ' + d + ', dann: ' +
-              (parts.length ? parts.join('; ') : 'keine mögliche Straße enthält die ' + d) + '.'
+            'If ' + cellName(i) + ' were ' + d + ': ' +
+              (parts.length ? parts.join('; ') : 'no possible straight contains the ' + d) + '.'
           );
         }
         if (remove) removals.push({ cell: i, remove: remove });
@@ -996,11 +1004,11 @@
         return cellName(i) + ': ' + digitList(state.cands[i]);
       });
       const text = [
-        capitalize(compartmentName(comp)) + ' hat ' + info.len + ' Felder. ' + rangeSummary(info),
-        'Möglich sind dort: ' + candText.join('; ') + '.',
-        'Jedes Feld braucht eine andere Ziffer der Straße.',
-      ].concat(details.length > 4 ? details.slice(0, 4).concat('… und ähnlich für die übrigen.') : details);
-      return eliminationHint('Straße passt nicht', text, removals, state, comp.cells);
+        capitalize(compartmentName(comp)) + ' has ' + info.len + ' cells. ' + rangeSummary(info),
+        'Candidates there: ' + candText.join('; ') + '.',
+        'Each cell needs a different digit of the straight.',
+      ].concat(details.length > 4 ? details.slice(0, 4).concat('… and similarly for the rest.') : details);
+      return eliminationHint("Straight doesn't fit", text, removals, state, comp.cells);
     }
     return null;
   }
@@ -1027,30 +1035,30 @@
     const base = { place: null, eliminate: null, clear: null, clearNotes: null, reasons: [] };
     if (wrong.length) {
       return Object.assign({}, base, {
-        technique: 'Fehler',
+        technique: 'Mistake',
         text: [
           wrong.length === 1
-            ? 'In ' + cellName(wrong[0]) + ' steht eine falsche Ziffer.'
-            : 'In ' + joinList(wrong.map(cellName)) + ' stehen falsche Ziffern.',
+            ? 'There is a wrong digit in ' + cellName(wrong[0]) + '.'
+            : 'There are wrong digits in ' + joinList(wrong.map(cellName)) + '.',
           wrong.length === 1
-            ? 'Bevor es weitergeht, sollte sie entfernt werden.'
-            : 'Bevor es weitergeht, sollten sie entfernt werden.',
+            ? 'You should remove it before continuing.'
+            : 'You should remove them before continuing.',
         ],
         focus: wrong,
         clear: wrong,
-        applyLabel: wrong.length === 1 ? 'Ziffer entfernen' : 'Ziffern entfernen',
+        applyLabel: wrong.length === 1 ? 'Remove digit' : 'Remove digits',
       });
     }
     if (badNotes.length) {
       return Object.assign({}, base, {
-        technique: 'Fehler in den Notizen',
+        technique: 'Mistake in your notes',
         text: [
-          'Deine Notizen in ' + joinList(badNotes.map(cellName)) +
-            ' schließen die richtige Ziffer aus. Irgendwo hat sich ein Fehler eingeschlichen.',
+          'Your notes in ' + joinList(badNotes.map(cellName)) +
+            ' exclude the correct digit. A mistake has crept in somewhere.',
         ],
         focus: badNotes,
         clearNotes: badNotes,
-        applyLabel: 'Diese Notizen löschen',
+        applyLabel: 'Clear these notes',
       });
     }
     if (!open) return null;
@@ -1074,14 +1082,14 @@
       if (best === -1 || popcount(state.cands[i]) < popcount(state.cands[best])) best = i;
     }
     return Object.assign({}, base, {
-      technique: 'Keine einfache Begründung gefunden',
+      technique: 'No simple reasoning found',
       text: [
-        'Mit den Techniken, die ich kenne, komme ich hier nicht weiter.',
-        'Ich kann dir die Ziffer in ' + cellName(best) + ' verraten.',
+        "With the techniques I know, I can't get any further here.",
+        'I can reveal the digit in ' + cellName(best) + '.',
       ],
       focus: [best],
       place: { cell: best, digit: sol[best] },
-      applyLabel: 'Feld aufdecken',
+      applyLabel: 'Reveal cell',
     });
   }
 
