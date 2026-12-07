@@ -349,7 +349,18 @@
     return puzzle;
   }
 
+  /** Formatiert eine Dauer in Millisekunden als "m:ss" bzw. "h:mm:ss". */
+  function formatDuration(ms) {
+    const total = Math.floor(Math.max(0, ms) / 1000);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = String(total % 60).padStart(2, '0');
+    if (hours > 0) return hours + ':' + String(minutes).padStart(2, '0') + ':' + seconds;
+    return minutes + ':' + seconds;
+  }
+
   const Alberi = {
+    formatDuration: formatDuration,
     puzzleToId: puzzleToId,
     puzzleFromId: puzzleFromId,
     createRng: createRng,

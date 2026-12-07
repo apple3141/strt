@@ -187,3 +187,16 @@ test('index.html lädt alberi.js mit aktueller Versionskennung', () => {
     `In alberi/index.html muss stehen: <script src="alberi.js?v=${hash}"></script>`
   );
 });
+
+// --- Zeitanzeige ---
+
+test('Dauer wird als m:ss bzw. h:mm:ss angezeigt', () => {
+  assert.equal(Alberi.formatDuration(0), '0:00');
+  assert.equal(Alberi.formatDuration(999), '0:00');
+  assert.equal(Alberi.formatDuration(1000), '0:01');
+  assert.equal(Alberi.formatDuration(65 * 1000), '1:05');
+  assert.equal(Alberi.formatDuration(59 * 60 * 1000 + 59 * 1000), '59:59');
+  assert.equal(Alberi.formatDuration(3600 * 1000), '1:00:00');
+  assert.equal(Alberi.formatDuration((2 * 3600 + 3 * 60 + 4) * 1000), '2:03:04');
+  assert.equal(Alberi.formatDuration(-5), '0:00');
+});
