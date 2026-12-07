@@ -56,8 +56,11 @@ If none applies, it offers to reveal a cell.
 
 The **📊 Rate difficulty** button (`Straights.rateDifficulty`) solves the puzzle from the start with
 the hint techniques, always applying the simplest available hint, and counts in every step how many
-hints are available. It reports the number of steps, the hardest technique needed and the narrow
-spots (at most two available hints while at least 10 cells are open), plus a table of all steps.
+hints are available relative to the open cells (ratio close to 1: easy spot, small ratio: hard spot).
+It reports the number of steps, the hardest technique needed, the narrowest spot and the narrow spots
+(ratio below 0.1), plus a table of all steps. Below the digit pad, the same ratio is shown live for the
+current position (`Straights.assessPosition`): from 0.5 easy, from 0.2 medium, from 0.1 hard, below
+that very hard.
 
 Puzzle links work like in Alberi: `/straights/<ID>`; the ID contains the whole puzzle
 (black cells, givens and, for jigsaw, the regions). Classic IDs start with `9`, jigsaw IDs with `j`.

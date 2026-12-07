@@ -422,6 +422,50 @@ test('easy puzzles are rated easier than hard ones', () => {
   }
 });
 
+test('every step compares the available hints with the open cells', () => {
+  const p = Straights.generatePuzzle('hard', Straights.createRng(3), { jigsaw: true });
+  const { steps, summary } = Straights.rateDifficulty(p, p.solution);
+  let narrow = 0;
+  for (const step of steps) {
+    assert.ok(step.ratio >= 0 && step.ratio <= 1);
+    if (step.level < 10) assert.ok(step.ratio > 0);
+    assert.equal(step.ratio, Math.min(1, step.options / step.openCells));
+    assert.equal(step.narrow, step.level < 10 && step.ratio < 0.1);
+    if (step.narrow) narrow++;
+  }
+  assert.equal(summary.narrowSteps, narrow);
+  if (summary.narrowest) {
+    const min = Math.min(...steps.filter(s => s.level < 10).map(s => s.ratio));
+    assert.equal(summary.narrowest.ratio, min);
+  }
+  // The last steps are not narrow just because few cells are left.
+  assert.ok(!steps[steps.length - 1].narrow);
+});
+
+test('position labels follow the hint ratio', () => {
+  assert.equal(Straights.positionLabel(1, 30), 'Easy');
+  assert.equal(Straights.positionLabel(0.5, 20), 'Easy');
+  assert.equal(Straights.positionLabel(0.3, 12), 'Medium');
+  assert.equal(Straights.positionLabel(0.15, 6), 'Hard');
+  assert.equal(Straights.positionLabel(0.05, 2), 'Very hard');
+  assert.equal(Straights.positionLabel(0, 0), 'No hint technique applies');
+});
+
+test('assessPosition rates the current position', () => {
+  const p = Straights.puzzleFromId(ID);
+  const values = p.givens.map((g, i) => (p.black[i] ? 0 : g));
+  const notes = new Array(81).fill(0);
+  const pos = Straights.assessPosition(p, values, notes);
+  const open = values.filter((v, i) => !p.black[i] && !v).length;
+  assert.equal(pos.openCells, open);
+  assert.equal(pos.options, Straights.getAllHints(p, values, notes).hints.length);
+  assert.equal(pos.ratio, Math.min(1, pos.options / open));
+  assert.equal(pos.label, Straights.positionLabel(pos.ratio, pos.options));
+  assert.ok(pos.simplest && pos.simplest.level >= 1);
+  const solved = SOLUTION.map((d, i) => (p.black[i] ? 0 : d));
+  assert.equal(Straights.assessPosition(p, solved, notes).label, 'Solved');
+});
+
 test('getAllHints contains the hint that getHint returns', () => {
   const p = Straights.puzzleFromId(ID);
   const values = p.givens.map((g, i) => (p.black[i] ? 0 : g));

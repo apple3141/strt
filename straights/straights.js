@@ -1370,11 +1370,12 @@
    * so on until the puzzle is solved. If no technique applies, a cell is revealed.
    *
    * Returns { steps, summary }. Each step is
-   *   { technique, level, openCells, narrow, options, simplestOptions,
+   *   { technique, level, openCells, ratio, narrow, options, simplestOptions,
    *     techniques: { name: count }, placement, cells }
    * where `options` is the number of hints available in that position,
    * `simplestOptions` the number of them at the level of the applied hint, and
-   * `narrow` marks a narrow spot (few hints while many cells are still open).
+   * `ratio` is options per open cell (see hintRatio), and `narrow` marks a
+   * narrow spot (ratio below NARROW_RATIO).
    */
   function rateDifficulty(puzzle, solution) {
     const sol = solution || solve(puzzle);
@@ -1402,7 +1403,8 @@
         technique: chosen.technique,
         level: chosen.level,
         openCells: open,
-        narrow: chosen.level !== REVEAL_LEVEL && result.hints.length <= NARROW_OPTIONS && open >= NARROW_MIN_OPEN,
+        ratio: hintRatio(result.hints.length, open),
+        narrow: chosen.level !== REVEAL_LEVEL && hintRatio(result.hints.length, open) < NARROW_RATIO,
         options: result.hints.length,
         simplestOptions: result.hints.filter(function (hint) {
           return hint.level === chosen.level;
@@ -1433,8 +1435,8 @@
     steps.forEach(function (step, index) {
       if (!hardest || step.level > hardest.level) hardest = { level: step.level, technique: step.technique, step: index + 1 };
       if (step.level === REVEAL_LEVEL) reveals++;
-      else if (step.openCells >= NARROW_MIN_OPEN && (!narrowest || step.options < narrowest.options)) {
-        narrowest = { options: step.options, step: index + 1 };
+      else if (!narrowest || step.ratio < narrowest.ratio) {
+        narrowest = { ratio: step.ratio, options: step.options, openCells: step.openCells, step: index + 1 };
       }
       if (step.narrow) narrowSteps++;
       if (step.placement) placements++;
@@ -1443,8 +1445,8 @@
     let verdict;
     if (reveals) verdict = 'Beyond the hint techniques';
     else if (!hardest) verdict = 'Already solved';
-    else if (hardest.level >= 5 || narrowSteps >= 10) verdict = 'Hard';
-    else if (hardest.level >= 3 || narrowSteps >= 3) verdict = 'Medium';
+    else if (hardest.level >= 5 || narrowSteps >= 3) verdict = 'Hard';
+    else if (hardest.level >= 3 || narrowest.ratio < 0.3) verdict = 'Medium';
     else verdict = 'Easy';
     return {
       verdict: verdict,
@@ -1460,12 +1462,47 @@
   }
 
   /**
-   * A position with at most NARROW_OPTIONS available hints counts as a narrow
-   * spot – but only while at least NARROW_MIN_OPEN cells are open, because
-   * near the end few hints are natural and the remaining cells are easy to scan.
+   * Available hints per open cell, at most 1. A low value means there is little
+   * to find among many open cells (a hard spot); a value near 1 means almost
+   * every open cell offers a way forward (an easy spot).
    */
-  const NARROW_OPTIONS = 2;
-  const NARROW_MIN_OPEN = 10;
+  function hintRatio(options, openCells) {
+    return openCells ? Math.min(1, options / openCells) : 1;
+  }
+
+  /** Positions with a hint ratio below this count as narrow spots. */
+  const NARROW_RATIO = 0.1;
+
+  /** Label for the difficulty of a single position, from its hint ratio. */
+  function positionLabel(ratio, options) {
+    if (!options) return 'No hint technique applies';
+    if (ratio >= 0.5) return 'Easy';
+    if (ratio >= 0.2) return 'Medium';
+    if (ratio >= NARROW_RATIO) return 'Hard';
+    return 'Very hard';
+  }
+
+  /**
+   * Difficulty of the current position: available hints, open cells, their
+   * ratio with a label, and the simplest available technique (or null).
+   */
+  function assessPosition(puzzle, values, notes) {
+    let open = 0;
+    for (let i = 0; i < CELLS; i++) if (!puzzle.black[i] && !values[i]) open++;
+    const { hints } = getAllHints(puzzle, values, notes);
+    let simplest = null;
+    for (const hint of hints) {
+      if (!simplest || hint.level < simplest.level) simplest = { technique: hint.technique, level: hint.level };
+    }
+    const ratio = hintRatio(hints.length, open);
+    return {
+      openCells: open,
+      options: hints.length,
+      ratio: ratio,
+      label: open ? positionLabel(ratio, hints.length) : 'Solved',
+      simplest: simplest,
+    };
+  }
 
   /** Formats a duration in milliseconds as "m:ss" or "h:mm:ss". */
   function formatDuration(ms) {
@@ -1497,6 +1534,8 @@
     getHint: getHint,
     getAllHints: getAllHints,
     rateDifficulty: rateDifficulty,
+    assessPosition: assessPosition,
+    positionLabel: positionLabel,
     TECHNIQUES: TECHNIQUES,
   };
 
