@@ -52,9 +52,21 @@
     }
     .cell.border-top { border-top: 3px solid var(--line); }
     .cell.border-left { border-left: 3px solid var(--line); }
-    .cell.mark::after { content: "•"; color: #555; font-size: 0.5em; }
+    .cell.mark::after {
+      content: "";
+      width: 32%;
+      height: 32%;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.55);
+    }
     .cell.tree::after { content: "🌳"; }
     .cell.conflict { box-shadow: inset 0 0 0 3px #d00; }
+    #timer {
+      font-variant-numeric: tabular-nums;
+      color: #555;
+      margin: 0 0 0.5rem;
+    }
+    #timer.stopped { color: #1a7f37; font-weight: bold; }
     #status { min-height: 1.5em; font-weight: bold; margin-top: 1rem; }
     #status.solved { color: #1a7f37; }
     .help { color: #666; font-size: 0.9rem; }
@@ -100,6 +112,7 @@
   </div>
 
   <p id="message" role="alert"></p>
+  <p id="timer" aria-label="Zeit">⏱ 0:00</p>
   <div id="board" role="grid" aria-label="Spielfeld"></div>
   <p id="status" role="status"></p>
   <p class="help">Tippen: leer → Punkt (hier kein Baum) → Baum → leer</p>
@@ -112,7 +125,7 @@
     </div>
   </section>
 
-  <script src="alberi.js?v=b412210c94"></script>
+  <script src="alberi.js?v=2affe52a97"></script>
   <script>
     const COLORS = [
       '#f4b6b6', '#b6d7f4', '#c8e6b0', '#f9e2a6', '#d9c2ef',
@@ -130,9 +143,47 @@
     // Ordner des Spiels, z. B. "/strt/alberi/". Rätsel liegen unter <Ordner><ID>.
     const gameBase = location.pathname.replace(/[^/]*$/, '');
 
+    const timerEl = document.getElementById('timer');
+
     let puzzle;
     let puzzleId;
     let state;
+
+    // Zeitmessung: startet mit dem ersten gesetzten Symbol, stoppt beim Lösen.
+    let startTime = null;
+    let endTime = null;
+    let ticker = null;
+
+    function elapsed() {
+      if (startTime === null) return 0;
+      return (endTime ?? Date.now()) - startTime;
+    }
+
+    function updateTimer() {
+      timerEl.textContent = '⏱ ' + Alberi.formatDuration(elapsed());
+      timerEl.classList.toggle('stopped', endTime !== null);
+    }
+
+    function startTimer() {
+      startTime = Date.now();
+      endTime = null;
+      ticker = setInterval(updateTimer, 250);
+    }
+
+    function stopTimer() {
+      endTime = Date.now();
+      clearInterval(ticker);
+      ticker = null;
+      updateTimer();
+    }
+
+    function resetTimer() {
+      clearInterval(ticker);
+      ticker = null;
+      startTime = null;
+      endTime = null;
+      updateTimer();
+    }
 
     // Die ID kommt entweder als ?id=<ID> (nach der Weiterleitung durch 404.html)
     // oder direkt im Pfad …/alberi/<ID>.
@@ -186,6 +237,7 @@
 
     function reset() {
       state = puzzle.regions.map(row => row.map(() => EMPTY));
+      resetTimer();
       render();
     }
 
@@ -204,6 +256,7 @@
         Alberi.getConflicts(puzzle, placed).map(t => t.row + ',' + t.col)
       );
       const solved = Alberi.isSolved(puzzle, placed);
+      if (solved && startTime !== null && endTime === null) stopTimer();
 
       boardEl.style.gridTemplateColumns = `repeat(${size}, var(--cell))`;
       boardEl.replaceChildren();
@@ -227,7 +280,7 @@
       }
 
       statusEl.textContent = solved
-        ? 'Gelöst! 🎉'
+        ? `Gelöst in ${Alberi.formatDuration(elapsed())}! 🎉`
         : `${placed.length} von ${size} Bäumen gepflanzt`;
       statusEl.className = solved ? 'solved' : '';
     }
@@ -235,6 +288,8 @@
     boardEl.addEventListener('click', event => {
       const cell = event.target.closest('.cell');
       if (!cell) return;
+      if (endTime !== null) return; // gelöst: Feld ist gesperrt, bis man zurücksetzt
+      if (startTime === null) startTimer();
       const r = Number(cell.dataset.row);
       const c = Number(cell.dataset.col);
       state[r][c] = (state[r][c] + 1) % 3;
