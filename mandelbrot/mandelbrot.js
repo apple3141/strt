@@ -2,12 +2,13 @@
 //
 // The actual number crunching is done by mandelbrot.wasm (source: mandelbrot.wat).
 // For comparison, the same algorithm is implemented here in JavaScript as well.
+// Loaded as a Web Worker, this file computes tiles (see startWorker).
 (function (root) {
   'use strict';
 
   // Version tag of mandelbrot.wasm (first 10 characters of its SHA-256), so that
   // browsers do not keep using a stale cached copy after a change.
-  const WASM_VERSION = '04ef40cde3';
+  const WASM_VERSION = 'ce74bb5787';
 
   // Memory layout, as defined in mandelbrot.wat.
   const PALETTE_SIZE = 2048;
@@ -57,6 +58,11 @@
     t = cx + 1;
     if (t * t + y2 <= 0.0625) return -1;
 
+    // Cycle check as in the .wat: stop as soon as z repeats a saved value.
+    let ox = 0;
+    let oy = 0;
+    let steps = 0;
+    let window = 8;
     let x = 0;
     let y = 0;
     let x2 = 0;
@@ -68,6 +74,13 @@
       x2 = x * x;
       y2 = y * y;
       i++;
+      if (x === ox && y === oy) return -1;
+      if (++steps > window) {
+        steps = 0;
+        window *= 2;
+        ox = x;
+        oy = y;
+      }
     }
     if (i >= maxIter) return -1;
     return Math.max(0, i + 1 - Math.log(0.5 * Math.log(x2 + y2)) / 0.6931471805599453);
@@ -147,6 +160,107 @@
     return Math.min(20000, Math.round(200 + 120 * depth));
   }
 
+  // --- Tiles ---
+  // The plane is cut into square tiles of TILE_SIZE × TILE_SIZE pixels, like an
+  // online map. Each zoom level has its own grid: level k has the pixel step
+  // 2^(-8 - k/4), so four levels make one doubling of the zoom. Tiles are
+  // computed once and kept in a cache, so panning and zooming back reuse them.
+  const TILE_SIZE = 128;
+  // Pixel step that corresponds to zoom 1 (for the automatic iteration count).
+  const ZOOM_REFERENCE = 0.0035;
+
+  function levelStep(level) {
+    return Math.pow(2, -8 - level / 4);
+  }
+
+  // Coarsest level whose pixels are not larger than the screen pixels.
+  function levelFor(scale) {
+    return Math.ceil(-4 * (Math.log2(scale) + 8) - 1e-9);
+  }
+
+  function levelIterations(level) {
+    return autoIterations(ZOOM_REFERENCE / levelStep(level));
+  }
+
+  // Range of tile indices of the given level that cover the view.
+  function visibleTiles(view, width, height, level) {
+    const size = TILE_SIZE * levelStep(level);
+    const left = view.cx - (width / 2) * view.scale;
+    const top = view.cy - (height / 2) * view.scale;
+    return {
+      ix0: Math.floor(left / size),
+      ix1: Math.floor((left + width * view.scale) / size),
+      iy0: Math.floor(top / size),
+      iy1: Math.floor((top + height * view.scale) / size),
+    };
+  }
+
+  // Screen rectangle of a tile, rounded to whole pixels so that neighboring
+  // tiles meet without gaps.
+  function tileRect(view, width, height, level, ix, iy) {
+    const size = TILE_SIZE * levelStep(level);
+    const sx = (x) => Math.round((x - view.cx) / view.scale + width / 2);
+    const sy = (y) => Math.round((y - view.cy) / view.scale + height / 2);
+    const x0 = sx(ix * size);
+    const y0 = sy(iy * size);
+    return { x: x0, y: y0, w: sx((ix + 1) * size) - x0, h: sy((iy + 1) * size) - y0 };
+  }
+
+  // Computes one tile into the image area of the memory and returns a copy of
+  // its pixels. Uses the WebAssembly exports if given, otherwise JavaScript.
+  function renderTile(wasm, jsMem, level, ix, iy, maxIter, density) {
+    const step = levelStep(level);
+    const x0 = ix * TILE_SIZE * step;
+    const y0 = iy * TILE_SIZE * step;
+    if (wasm) {
+      wasm.render(TILE_SIZE, 0, TILE_SIZE, x0, y0, step, maxIter, density);
+      return new Uint32Array(wasm.memory.buffer, IMAGE_OFFSET, TILE_SIZE * TILE_SIZE).slice();
+    }
+    renderJS(jsMem, TILE_SIZE, 0, TILE_SIZE, x0, y0, step, maxIter, density);
+    return jsMem.slice(IMAGE_OFFSET / 4);
+  }
+
+  // --- Web Worker ---
+  // The page starts several workers from this same file. Each one loads its own
+  // copy of the WebAssembly module and computes tiles on request, so all CPU
+  // cores work in parallel and the page itself stays responsive.
+  function startWorker(scope) {
+    const palette = makePalette();
+    const jsMem = new Uint32Array(IMAGE_OFFSET / 4 + TILE_SIZE * TILE_SIZE);
+    jsMem.set(palette);
+    let wasm = null;
+    let loadError = null;
+    const ready = (async () => {
+      try {
+        const response = await fetch('mandelbrot.wasm?v=' + WASM_VERSION);
+        if (!response.ok) throw new Error('mandelbrot.wasm: HTTP ' + response.status);
+        wasm = await instantiate(response);
+        ensureMemory(wasm.memory, TILE_SIZE, TILE_SIZE);
+        new Uint32Array(wasm.memory.buffer, 0, PALETTE_SIZE).set(palette);
+      } catch (e) {
+        loadError = e.message;
+      }
+      scope.postMessage({ type: 'ready', wasm: !!wasm, error: loadError });
+    })();
+
+    scope.onmessage = async (e) => {
+      await ready;
+      const m = e.data;
+      const start = performance.now();
+      const pixels = renderTile(m.engine === 'wasm' ? wasm : null, jsMem,
+        m.level, m.ix, m.iy, m.maxIter, m.density);
+      const reply = { type: 'tile', key: m.key, gen: m.gen, ms: performance.now() - start };
+      if (typeof scope.createImageBitmap === 'function') {
+        const data = new ImageData(new Uint8ClampedArray(pixels.buffer), TILE_SIZE, TILE_SIZE);
+        reply.bitmap = await scope.createImageBitmap(data);
+        scope.postMessage(reply, [reply.bitmap]);
+      } else {
+        reply.pixels = pixels.buffer;
+        scope.postMessage(reply, [reply.pixels]);
+      }
+    };
+  }
+
   const Mandelbrot = {
     WASM_VERSION: WASM_VERSION,
     PALETTE_SIZE: PALETTE_SIZE,
@@ -161,7 +275,18 @@
     pixelToPoint: pixelToPoint,
     zoomAt: zoomAt,
     autoIterations: autoIterations,
+    TILE_SIZE: TILE_SIZE,
+    levelStep: levelStep,
+    levelFor: levelFor,
+    levelIterations: levelIterations,
+    visibleTiles: visibleTiles,
+    tileRect: tileRect,
+    renderTile: renderTile,
   };
+
+  if (typeof WorkerGlobalScope !== 'undefined' && root instanceof WorkerGlobalScope) {
+    startWorker(root);
+  }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = Mandelbrot;
