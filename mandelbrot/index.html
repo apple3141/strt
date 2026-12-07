@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mandelbrot</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 960px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.5;
+      color: #222;
+    }
+    h1 { margin-bottom: 0.25rem; text-align: center; }
+    .back { display: block; color: #555; }
+    .intro { margin-top: 0; color: #555; text-align: center; }
+    .controls {
+      display: flex;
+      gap: 0.5rem 1rem;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      margin: 1rem 0;
+    }
+    .controls label { display: inline-flex; gap: 0.4rem; align-items: center; }
+    button, select {
+      font-size: 1rem;
+      padding: 0.4rem 0.8rem;
+      cursor: pointer;
+    }
+    #iter-value { min-width: 3.5em; font-variant-numeric: tabular-nums; }
+    #view {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 2;
+      max-height: 70vh;
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    #canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+      outline: none;
+    }
+    #canvas.dragging { cursor: grabbing; }
+    #info {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
+      font-size: 0.9rem;
+      color: #555;
+      font-variant-numeric: tabular-nums;
+      margin-top: 0.4rem;
+    }
+    #warning { color: #b05000; }
+    #error {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      color: #fff;
+      text-align: center;
+    }
+    .help { color: #555; font-size: 0.95rem; }
+    details { margin: 1.5rem 0; }
+    summary { cursor: pointer; font-weight: bold; }
+    code { background: #f2f2f2; padding: 0 0.25em; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <a class="back" href="../">← Alle Spiele</a>
+  <h1>Mandelbrot</h1>
+  <p class="intro">Ein Ausflug in die Mandelbrot-Menge, berechnet mit WebAssembly.</p>
+
+  <div class="controls">
+    <button id="zoom-in" title="Hineinzoomen">＋</button>
+    <button id="zoom-out" title="Herauszoomen">－</button>
+    <button id="reset">Zurücksetzen</button>
+    <label>Ort
+      <select id="places">
+        <option value="">– wählen –</option>
+        <option value="-0.7453,0.1127,6.5e-4">Seepferdchental</option>
+        <option value="0.2822,0.0101,3.2e-3">Elefantental</option>
+        <option value="-0.16070135,1.0375665,1.0e-5">Spirale</option>
+        <option value="-1.7685736562,0.0017381,1.2e-5">Mini-Mandelbrot</option>
+        <option value="-0.743643887037151,0.131825904205330,5.0e-12">Sehr tief</option>
+      </select>
+    </label>
+  </div>
+  <div class="controls">
+    <label>Rechenkern
+      <select id="engine">
+        <option value="wasm">WebAssembly</option>
+        <option value="js">JavaScript</option>
+      </select>
+    </label>
+    <label>
+      <input type="checkbox" id="iter-auto" checked> Iterationen automatisch
+    </label>
+    <label>
+      <input type="range" id="iter" min="50" max="10000" step="50" value="200"
+             aria-label="Iterationen">
+      <span id="iter-value">200</span>
+    </label>
+  </div>
+
+  <div id="view">
+    <canvas id="canvas" tabindex="0" aria-label="Mandelbrot-Grafik"></canvas>
+    <div id="error"></div>
+  </div>
+  <div id="info">
+    <span id="coords"></span>
+    <span id="warning"></span>
+    <span id="timing"></span>
+  </div>
+
+  <p class="help">
+    Ziehen verschiebt, Mausrad oder zwei Finger zoomen, Doppelklick zoomt hinein
+    (mit Umschalt hinaus). Tastatur: Pfeiltasten, + und −.
+    Die Adresse der Seite merkt sich den aktuellen Ausschnitt – zum Teilen einfach kopieren.
+  </p>
+
+  <details>
+    <summary>Wie funktioniert das?</summary>
+    <p>
+      <b>Die Mandelbrot-Menge:</b> Für jeden Bildpunkt c (als komplexe Zahl) wird
+      z ← z² + c immer wieder berechnet, beginnend mit z = 0. Bleibt z klein, gehört
+      c zur Menge (schwarz). Wächst z über alle Grenzen, bestimmt die Zahl der
+      Schritte bis dahin die Farbe. Bei tiefem Zoom braucht man mehr Schritte –
+      pro Bild sind das schnell hunderte Millionen Rechenschritte.
+    </p>
+    <p>
+      <b>WebAssembly</b> (kurz Wasm) ist ein kompaktes Binärformat für Programme, das alle
+      modernen Browser neben JavaScript ausführen können. Es kennt nur wenige, einfache
+      Datentypen (Ganz- und Kommazahlen mit 32 oder 64 Bit) und einen großen Speicherblock.
+      Weil die Typen von vornherein feststehen, kann der Browser den Code beim Laden direkt
+      in Maschinenbefehle übersetzen – ohne das Raten und Nachoptimieren, das JavaScript braucht.
+      Wasm läuft in derselben Sicherheits-Sandbox wie JavaScript und kann nur das, was die
+      Seite ihm ausdrücklich gibt.
+    </p>
+    <p>
+      Normalerweise schreibt man Wasm nicht selbst, sondern übersetzt Programme aus
+      Sprachen wie C, C++, Rust oder Go dorthin. Der Rechenkern dieser Seite ist dagegen
+      von Hand im Textformat geschrieben:
+      <a href="mandelbrot.wat">mandelbrot.wat</a> (gut lesbar, mit Kommentaren). Daraus
+      entsteht die Binärdatei <code>mandelbrot.wasm</code> – nur gut 500 Bytes groß.
+    </p>
+    <p>
+      <b>Zusammenspiel:</b> JavaScript lädt die Datei, legt die Farbpalette in den
+      gemeinsamen Speicher und ruft die Wasm-Funktion <code>render</code> mit dem
+      gewünschten Ausschnitt auf. Wasm schreibt die Farben aller Pixel in denselben
+      Speicher, und JavaScript zeigt sie ohne Umkopieren direkt im Canvas an. Damit die
+      Seite beim Rechnen nicht hängt, wird das Bild in Streifen berechnet.
+    </p>
+    <p>
+      <b>Zum Vergleich</b> lässt sich unter „Rechenkern“ auf dieselbe Rechnung in JavaScript
+      umschalten; unten rechts steht jeweils die Rechenzeit. Moderne JavaScript-Engines
+      sind bei so einfachen Schleifen ebenfalls schnell, der Abstand ist daher je nach
+      Browser mal größer, mal kleiner. Grenze für beide: Gerechnet wird mit 64-Bit-Kommazahlen,
+      ab etwa 10¹³-facher Vergrößerung werden die Bilder deshalb pixelig.
+    </p>
+  </details>
+
+  <script src="mandelbrot.js?v=0abea88ee7"></script>
+  <script>
+    const M = Mandelbrot;
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const errorEl = document.getElementById('error');
+    const engineEl = document.getElementById('engine');
+    const iterEl = document.getElementById('iter');
+    const iterValueEl = document.getElementById('iter-value');
+    const iterAutoEl = document.getElementById('iter-auto');
+    const coordsEl = document.getElementById('coords');
+    const warningEl = document.getElementById('warning');
+    const timingEl = document.getElementById('timing');
+    const placesEl = document.getElementById('places');
+
+    // Colors cycle through the palette once every 2048 / DENSITY iterations.
+    const DENSITY = 24;
+    // Below this pixel size (relative to the position), 64-bit precision is no longer enough.
+    const PRECISION_LIMIT = 3e-15;
+
+    let wasm = null;      // exports of the WebAssembly module
+    let width = 0;        // canvas size in device pixels
+    let height = 0;
+    let view = null;      // { cx, cy, scale }, see mandelbrot.js
+    let shownView = null; // view that the current canvas content belongs to
+    let generation = 0;   // incremented for every new render (cancels older ones)
+    const snapshot = document.createElement('canvas');
+
+    // ---- Loading ----
+
+    async function start() {
+      try {
+        const response = await fetch('mandelbrot.wasm?v=' + M.WASM_VERSION);
+        if (!response.ok) throw new Error('mandelbrot.wasm: HTTP ' + response.status);
+        wasm = await M.instantiate(response);
+      } catch (e) {
+        errorEl.textContent = 'WebAssembly konnte nicht geladen werden (' + e.message +
+          '). Es wird JavaScript verwendet.';
+        errorEl.style.display = 'flex';
+        setTimeout(() => { errorEl.style.display = 'none'; }, 4000);
+        engineEl.value = 'js';
+        engineEl.disabled = true;
+        wasm = { memory: new WebAssembly.Memory({ initial: 1 }), render: null };
+      }
+      new Uint32Array(wasm.memory.buffer, 0, M.PALETTE_SIZE).set(M.makePalette());
+      resize();
+      view = viewFromUrl() || M.homeView(width, height);
+      shownView = view;
+      scheduleRender();
+      new ResizeObserver(() => { resize(); setView(view); }).observe(canvas);
+    }
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      if (w === width && h === height) return;
+      // Adjust the view so that the image center and the visible area stay the same.
+      if (view && width) view = { cx: view.cx, cy: view.cy, scale: view.scale * width / w };
+      width = canvas.width = snapshot.width = w;
+      height = canvas.height = snapshot.height = h;
+      shownView = null;
+    }
+
+    // ---- Changing the view ----
+
+    function setView(next) {
+      next.scale = Math.min(next.scale, 8 / Math.min(width, height));
+      next.scale = Math.max(next.scale, 1e-17);
+      // Instant preview: show the previous image, moved/scaled.
+      if (shownView) {
+        const sctx = snapshot.getContext('2d');
+        sctx.clearRect(0, 0, width, height);
+        sctx.drawImage(canvas, 0, 0);
+        const k = shownView.scale / next.scale;
+        const dx = width / 2 + (shownView.cx - next.cx) / next.scale - k * width / 2;
+        const dy = height / 2 + (shownView.cy - next.cy) / next.scale - k * height / 2;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, width, height);
+        ctx.imageSmoothingEnabled = k < 1;
+        ctx.drawImage(snapshot, dx, dy, width * k, height * k);
+      }
+      view = next;
+      shownView = next;
+      scheduleRender();
+    }
+
+    function zoomBy(factor, px, py) {
+      if (px === undefined) { px = width / 2; py = height / 2; }
+      setView(M.zoomAt(view, width, height, px, py, factor));
+    }
+
+    // ---- Rendering ----
+
+    let pending = false;
+    function scheduleRender() {
+      generation++;
+      updateInfo();
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => { pending = false; render(); });
+    }
+
+    function iterations() {
+      if (iterAutoEl.checked) {
+        const n = M.autoIterations(M.homeView(width, height).scale / view.scale);
+        iterEl.value = n;
+        iterValueEl.textContent = n;
+        return n;
+      }
+      return Number(iterEl.value);
+    }
+
+    function render() {
+      const gen = generation;
+      const maxIter = iterations();
+      const engine = engineEl.value;
+      const w = width;
+      const h = height;
+      const step = view.scale;
+      const x0 = view.cx - (w / 2) * step;
+      const y0 = view.cy - (h / 2) * step;
+      M.ensureMemory(wasm.memory, w, h);
+      const buffer = wasm.memory.buffer; // fetch again after memory.grow
+      const mem32 = new Uint32Array(buffer);
+      const image = new ImageData(new Uint8ClampedArray(buffer, M.IMAGE_OFFSET, w * h * 4), w, h);
+      let row = 0;
+      let rowsPerChunk = 8;
+      let computeTime = 0;
+      timingEl.textContent = 'rechnet …';
+
+      function chunk() {
+        if (gen !== generation) return; // new view: cancel this render
+        const sliceStart = performance.now();
+        const firstRow = row;
+        // Compute for about 25 ms at a time, then show the partial result.
+        while (row < h && performance.now() - sliceStart < 25) {
+          const end = Math.min(h, row + rowsPerChunk);
+          const t = performance.now();
+          if (engine === 'wasm') {
+            wasm.render(w, row, end, x0, y0, step, maxIter, DENSITY);
+          } else {
+            M.renderJS(mem32, w, row, end, x0, y0, step, maxIter, DENSITY);
+          }
+          const dt = performance.now() - t;
+          computeTime += dt;
+          row = end;
+          // Adjust the strip height so that one strip takes about 5 ms.
+          rowsPerChunk = Math.max(1, Math.min(256, Math.round(rowsPerChunk * 5 / Math.max(dt, 0.1))));
+        }
+        ctx.putImageData(image, 0, 0, 0, firstRow, w, row - firstRow);
+        if (row < h) {
+          setTimeout(chunk, 0);
+        } else {
+          timingEl.textContent = 'Rechenzeit ' + Math.round(computeTime) + ' ms (' +
+            (engine === 'wasm' ? 'WebAssembly' : 'JavaScript') + ', ' +
+            maxIter + ' Iterationen)';
+        }
+      }
+      chunk();
+    }
+
+    // ---- Info display and URL ----
+
+    function updateInfo() {
+      const zoom = M.homeView(width, height).scale / view.scale;
+      const digits = Math.max(4, Math.ceil(-Math.log10(view.scale)) + 1);
+      coordsEl.textContent = 'Mitte ' + view.cx.toFixed(Math.min(digits, 17)) + ' ' +
+        (view.cy <= 0 ? '+ ' : '− ') + Math.abs(view.cy).toFixed(Math.min(digits, 17)) + 'i' +
+        ' · Zoom ' + formatZoom(zoom);
+      const relative = view.scale / Math.max(Math.abs(view.cx), Math.abs(view.cy), 1e-300);
+      warningEl.textContent = relative < PRECISION_LIMIT
+        ? 'Grenze der 64-Bit-Genauigkeit erreicht' : '';
+      saveUrl();
+    }
+
+    function formatZoom(z) {
+      if (z < 1e4) return (z < 10 ? z.toFixed(1) : Math.round(z)) + '×';
+      const e = Math.floor(Math.log10(z));
+      return (z / Math.pow(10, e)).toFixed(1) + '·10^' + e + '×';
+    }
+
+    // The screen y axis points down, the imaginary axis points up:
+    // the URL and the info display therefore show the imaginary part with the sign flipped.
+    let urlTimer = null;
+    function saveUrl() {
+      clearTimeout(urlTimer);
+      urlTimer = setTimeout(() => {
+        const size = view.scale * Math.min(width, height);
+        const params = new URLSearchParams({
+          x: String(view.cx), y: String(-view.cy), r: size.toPrecision(4),
+        });
+        history.replaceState(null, '', '?' + params.toString());
+      }, 300);
+    }
+
+    function viewFromUrl() {
+      const params = new URLSearchParams(location.search);
+      const x = parseFloat(params.get('x'));
+      const y = parseFloat(params.get('y'));
+      const r = parseFloat(params.get('r'));
+      if (!isFinite(x) || !isFinite(y) || !(r > 0)) return null;
+      return { cx: x, cy: -y, scale: r / Math.min(width, height) };
+    }
+
+    // ---- Controls ----
+
+    // Position of an event in canvas device pixels.
+    function canvasPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left) * width / rect.width,
+        y: (e.clientY - rect.top) * height / rect.height,
+      };
+    }
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const p = canvasPoint(e);
+      const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      zoomBy(Math.exp(-delta * 0.002), p.x, p.y);
+    }, { passive: false });
+
+    canvas.addEventListener('dblclick', (e) => {
+      const p = canvasPoint(e);
+      zoomBy(e.shiftKey ? 0.5 : 2, p.x, p.y);
+    });
+
+    // Drag with the mouse or one finger, zoom with two fingers.
+    const pointers = new Map();
+    let gesture = null; // view and pointer positions at the start of the gesture
+
+    function startGesture() {
+      const pts = Array.from(pointers.values());
+      gesture = { view: view, pts: pts.map((p) => ({ x: p.x, y: p.y })) };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, canvasPoint(e));
+      canvas.classList.add('dragging');
+      startGesture();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, canvasPoint(e));
+      const now = Array.from(pointers.values());
+      const g = gesture;
+      if (now.length === 1 && g.pts.length === 1) {
+        const dx = now[0].x - g.pts[0].x;
+        const dy = now[0].y - g.pts[0].y;
+        setView({ cx: g.view.cx - dx * g.view.scale, cy: g.view.cy - dy * g.view.scale,
+                  scale: g.view.scale });
+      } else if (now.length >= 2 && g.pts.length >= 2) {
+        // The point under the midpoint of both fingers follows the fingers,
+        // the distance between the fingers determines the zoom.
+        const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const m0 = mid(g.pts[0], g.pts[1]);
+        const m1 = mid(now[0], now[1]);
+        const factor = dist(now[0], now[1]) / Math.max(1, dist(g.pts[0], g.pts[1]));
+        const zoomed = M.zoomAt(g.view, width, height, m0.x, m0.y, factor);
+        setView({ cx: zoomed.cx - (m1.x - m0.x) * zoomed.scale,
+                  cy: zoomed.cy - (m1.y - m0.y) * zoomed.scale, scale: zoomed.scale });
+      }
+    });
+
+    function endPointer(e) {
+      if (!pointers.delete(e.pointerId)) return;
+      if (pointers.size === 0) canvas.classList.remove('dragging');
+      startGesture();
+    }
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+
+    canvas.addEventListener('keydown', (e) => {
+      const panStep = Math.min(width, height) * 0.1 * view.scale;
+      const moves = {
+        ArrowLeft: [-panStep, 0], ArrowRight: [panStep, 0],
+        ArrowUp: [0, -panStep], ArrowDown: [0, panStep],
+      };
+      if (moves[e.key]) {
+        setView({ cx: view.cx + moves[e.key][0], cy: view.cy + moves[e.key][1], scale: view.scale });
+      } else if (e.key === '+' || e.key === '=') {
+        zoomBy(1.5);
+      } else if (e.key === '-' || e.key === '_') {
+        zoomBy(1 / 1.5);
+      } else {
+        return;
+      }
+      e.preventDefault();
+    });
+
+    document.getElementById('zoom-in').addEventListener('click', () => zoomBy(2));
+    document.getElementById('zoom-out').addEventListener('click', () => zoomBy(0.5));
+    document.getElementById('reset').addEventListener('click', () => {
+      placesEl.value = '';
+      setView(M.homeView(width, height));
+    });
+    placesEl.addEventListener('change', () => {
+      if (!placesEl.value) return;
+      const [x, y, r] = placesEl.value.split(',').map(Number);
+      // New place: no moved old image as a preview.
+      shownView = null;
+      setView({ cx: x, cy: -y, scale: r / Math.min(width, height) });
+    });
+    engineEl.addEventListener('change', scheduleRender);
+    iterAutoEl.addEventListener('change', scheduleRender);
+    iterEl.addEventListener('input', () => {
+      iterAutoEl.checked = false;
+      iterValueEl.textContent = iterEl.value;
+      scheduleRender();
+    });
+
+    start();
+  </script>
+</body>
+</html>
