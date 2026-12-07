@@ -16,6 +16,9 @@ https://apple3141.github.io/strt/alberi/
 Plant exactly one tree in every row, every column and every coloured region.
 Two trees must not touch, not even diagonally.
 
+There are two variants: **Standard** (one tree, 5×5 to 10×10) and **Extended** (two trees in every
+row, column and region, 8×8 to 10×10 – smaller boards have no solution with two trees).
+
 - `alberi/index.html` – board and controls
 - `alberi/alberi.js` – game logic: checks the rules, solves puzzles and generates new puzzles with exactly one solution
 - `alberi/tests/` – unit tests for the game logic
@@ -23,6 +26,7 @@ Two trees must not touch, not even diagonally.
 Every puzzle has an ID and is available at `/alberi/<ID>`, e.g.
 https://apple3141.github.io/strt/alberi/52Cxr1dr7Y. The ID contains the puzzle itself
 (size and regions), so shared links stay valid even after changes to the generator.
+IDs of the two-tree variant start with an extra `2` (e.g. `2a…` for 10×10).
 Since GitHub Pages only serves existing files, `404.html` redirects such addresses to
 `/alberi/?id=<ID>`.
 

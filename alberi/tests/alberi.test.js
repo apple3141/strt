@@ -91,7 +91,7 @@ for (const size of [4, 5, 6, 7, 8, 9, 10]) {
     for (let seed = 1; seed <= 15; seed++) {
       const puzzle = Alberi.generatePuzzle(size, Alberi.createRng(seed));
       const regionIds = new Set(puzzle.regions.flat());
-      assert.equal(regionIds.size, size, 'genau so viele Bereiche wie Zeilen');
+      assert.equal(regionIds.size, size, 'as many regions as rows');
       assert.ok(Alberi.regionsAreConnected(puzzle), 'regions are connected');
       assert.ok(Alberi.isSolved(puzzle, puzzle.solution), 'included solution is valid');
       assert.equal(Alberi.countSolutions(puzzle, 2), 1, 'exactly one solution');
@@ -163,6 +163,62 @@ test('invalid IDs are rejected', () => {
     '50', // only one region
   ];
   for (const id of invalid) {
+    assert.equal(Alberi.puzzleFromId(id), null, `ID ${JSON.stringify(id)}`);
+  }
+});
+
+// --- Two-tree variant ---
+
+test('two trees per row, column and region are allowed in the two-tree variant', () => {
+  const puzzle = { ...PUZZLE, trees: 2 };
+  // (0,3) and (0,0): same row, not touching – fine with two trees, a conflict with one.
+  const pair = [{ row: 0, col: 0 }, { row: 0, col: 3 }];
+  assert.deepEqual(Alberi.getConflicts(puzzle, pair), []);
+  assert.equal(Alberi.getConflicts(PUZZLE, pair).length, 2);
+});
+
+test('a third tree in a row is a conflict in the two-tree variant', () => {
+  const puzzle = { ...PUZZLE, trees: 2 };
+  const trees = [{ row: 0, col: 0 }, { row: 0, col: 2 }, { row: 0, col: 4 }];
+  assert.equal(Alberi.getConflicts(puzzle, trees).length, 3);
+});
+
+test('touching trees are a conflict in the two-tree variant', () => {
+  const puzzle = { ...PUZZLE, trees: 2 };
+  const trees = [{ row: 1, col: 1 }, { row: 2, col: 2 }];
+  assert.equal(Alberi.getConflicts(puzzle, trees).length, 2);
+});
+
+test('the two-tree variant is only offered from 8×8 to 10×10', () => {
+  assert.throws(() => Alberi.generatePuzzle(7, Alberi.createRng(1), 2));
+  assert.throws(() => Alberi.generatePuzzle(11, Alberi.createRng(1), 2));
+});
+
+for (const size of [8, 9, 10]) {
+  test(`generated two-tree ${size}×${size} puzzles are valid, unique and shareable`, () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const puzzle = Alberi.generatePuzzle(size, Alberi.createRng(seed), 2);
+      assert.equal(puzzle.trees, 2);
+      assert.equal(new Set(puzzle.regions.flat()).size, size, 'as many regions as rows');
+      assert.ok(Alberi.regionsAreConnected(puzzle), 'regions are connected');
+      assert.equal(puzzle.solution.length, 2 * size);
+      assert.ok(Alberi.isSolved(puzzle, puzzle.solution), 'included solution is valid');
+      assert.equal(Alberi.countSolutions(puzzle, 2), 1, 'exactly one solution');
+
+      const id = Alberi.puzzleToId(puzzle);
+      assert.match(id, /^2[89a][0-9a-zA-Z]+$/);
+      const loaded = Alberi.puzzleFromId(id);
+      assert.ok(loaded, `ID ${id} is read`);
+      assert.equal(loaded.trees, 2);
+      assert.ok(Alberi.isSolved(loaded, puzzle.solution), 'the solution still fits');
+      // Read as a classic puzzle (without the prefix), the same board is not valid.
+      assert.equal(Alberi.puzzleFromId(id.slice(1)), null);
+    }
+  });
+}
+
+test('invalid two-tree IDs are rejected', () => {
+  for (const id of ['2', '25', '2b0000', '252Cxr1dr7Y']) {
     assert.equal(Alberi.puzzleFromId(id), null, `ID ${JSON.stringify(id)}`);
   }
 });
