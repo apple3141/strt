@@ -125,7 +125,7 @@
     </div>
   </section>
 
-  <script src="alberi.js?v=2affe52a97"></script>
+  <script src="alberi.js?v=70ea28822c"></script>
   <script>
     const COLORS = [
       '#f4b6b6', '#b6d7f4', '#c8e6b0', '#f9e2a6', '#d9c2ef',
@@ -140,7 +140,7 @@
     const shareEl = document.getElementById('share-link');
     const copyEl = document.getElementById('copy');
 
-    // Ordner des Spiels, z. B. "/strt/alberi/". Rätsel liegen unter <Ordner><ID>.
+    // Folder of the game, e.g. "/strt/alberi/". Puzzles live at <folder><ID>.
     const gameBase = location.pathname.replace(/[^/]*$/, '');
 
     const timerEl = document.getElementById('timer');
@@ -149,7 +149,7 @@
     let puzzleId;
     let state;
 
-    // Zeitmessung: startet mit dem ersten gesetzten Symbol, stoppt beim Lösen.
+    // Timer: starts with the first mark placed, stops when solved.
     let startTime = null;
     let endTime = null;
     let ticker = null;
@@ -185,8 +185,8 @@
       updateTimer();
     }
 
-    // Die ID kommt entweder als ?id=<ID> (nach der Weiterleitung durch 404.html)
-    // oder direkt im Pfad …/alberi/<ID>.
+    // The ID comes either as ?id=<ID> (after the redirect from 404.html)
+    // or directly in the path …/alberi/<ID>.
     function idFromLocation() {
       const fromQuery = new URLSearchParams(location.search).get('id');
       if (fromQuery) return fromQuery;
@@ -228,7 +228,7 @@
       try {
         await navigator.clipboard.writeText(shareEl.value);
       } catch (error) {
-        // Fallback, falls die Zwischenablage-API nicht verfügbar ist.
+        // Fallback in case the Clipboard API is not available.
         shareEl.select();
         document.execCommand('copy');
       }
@@ -288,7 +288,7 @@
     boardEl.addEventListener('click', event => {
       const cell = event.target.closest('.cell');
       if (!cell) return;
-      if (endTime !== null) return; // gelöst: Feld ist gesperrt, bis man zurücksetzt
+      if (endTime !== null) return; // solved: the board is locked until reset
       if (startTime === null) startTimer();
       const r = Number(cell.dataset.row);
       const c = Number(cell.dataset.col);

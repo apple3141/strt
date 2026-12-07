@@ -1,20 +1,20 @@
 /*
- * Alberi – Spiellogik (1-Baum-Variante).
+ * Alberi – game logic (one-tree variant).
  *
- * Regeln: In jeder Zeile, jeder Spalte und jedem Bereich steht genau ein Baum.
- * Zwei Bäume dürfen sich nicht berühren, auch nicht diagonal.
+ * Rules: every row, every column and every region contains exactly one tree.
+ * Two trees must not touch, not even diagonally.
  *
- * Ein Rätsel ist ein Objekt { size, regions }, wobei regions[row][col] die
- * Nummer des Bereichs (0 bis size-1) ist. Bäume werden als Liste von
- * { row, col } übergeben.
+ * A puzzle is an object { size, regions }, where regions[row][col] is the
+ * number of the region (0 to size-1). Trees are passed as a list of
+ * { row, col }.
  *
- * Die Datei funktioniert im Browser (als globales Objekt `Alberi`) und in
- * Node.js (über require), damit die Logik ohne Browser getestet werden kann.
+ * The file works in the browser (as the global object `Alberi`) and in
+ * Node.js (via require), so the logic can be tested without a browser.
  */
 (function (root) {
   'use strict';
 
-  /** Deterministischer Zufallsgenerator (mulberry32), damit Tests reproduzierbar sind. */
+  /** Deterministic random number generator (mulberry32), so tests are reproducible. */
   function createRng(seed) {
     let state = seed >>> 0;
     return function () {
@@ -40,8 +40,8 @@
   }
 
   /**
-   * Liefert alle Bäume, die gegen eine Regel verstoßen: gleiche Zeile, gleiche
-   * Spalte, gleicher Bereich oder Berührung mit einem anderen Baum.
+   * Returns all trees that break a rule: same row, same column, same region,
+   * or touching another tree.
    */
   function getConflicts(puzzle, trees) {
     const conflicts = [];
@@ -61,14 +61,14 @@
     return conflicts;
   }
 
-  /** Gelöst, wenn genau `size` Bäume stehen und keiner gegen eine Regel verstößt. */
+  /** Solved when exactly `size` trees are placed and none of them breaks a rule. */
   function isSolved(puzzle, trees) {
     return trees.length === puzzle.size && getConflicts(puzzle, trees).length === 0;
   }
 
   /**
-   * Sucht Lösungen, höchstens `limit` Stück. Jede Lösung ist eine Liste von
-   * Bäumen { row, col }, einer pro Zeile.
+   * Searches for solutions, at most `limit` of them. Each solution is a list of
+   * trees { row, col }, one per row.
    */
   function findSolutions(puzzle, limit) {
     const size = puzzle.size;
@@ -102,17 +102,17 @@
     return solutions;
   }
 
-  /** Zählt die Lösungen, höchstens bis `limit` (mit 2 prüft man auf Eindeutigkeit). */
+  /** Counts the solutions, up to `limit` (use 2 to check for uniqueness). */
   function countSolutions(puzzle, limit) {
     return findSolutions(puzzle, limit).length;
   }
 
-  /** Findet eine Lösung oder null. */
+  /** Finds one solution or null. */
   function solve(puzzle) {
     return findSolutions(puzzle, 1)[0] || null;
   }
 
-  /** Zufällige gültige Baumverteilung: eine pro Zeile und Spalte, ohne Berührung. */
+  /** Random valid tree placement: one per row and column, no two touching. */
   function randomTreePlacement(size, rng) {
     const cols = [];
     const used = new Array(size).fill(false);
@@ -142,7 +142,7 @@
     });
   }
 
-  /** Lässt von jedem Baum aus einen zusammenhängenden Bereich wachsen. */
+  /** Grows a connected region from each tree. */
   function growRegions(size, trees, rng) {
     const regions = Array.from({ length: size }, function () {
       return new Array(size).fill(-1);
@@ -187,9 +187,9 @@
   ];
 
   /**
-   * Versucht, eine zweite Lösung unmöglich zu machen: Ein Feld, auf dem die
-   * falsche Lösung einen Baum hat, wechselt in einen angrenzenden Bereich.
-   * Liefert false, wenn kein solcher Wechsel möglich ist.
+   * Tries to rule out a second solution: a cell on which the wrong solution
+   * has a tree moves to an adjacent region.
+   * Returns false if no such move is possible.
    */
   function breakAlternative(puzzle, solution, alternative, rng) {
     const size = puzzle.size;
@@ -219,11 +219,11 @@
   }
 
   /**
-   * Erzeugt ein Rätsel mit genau einer Lösung.
-   * Liefert { size, regions, solution }.
+   * Generates a puzzle with exactly one solution.
+   * Returns { size, regions, solution }.
    */
   function generatePuzzle(size, rng) {
-    if (size < 4) throw new Error('Mindestgröße ist 4 (kleinere Felder haben keine Lösung).');
+    if (size < 4) throw new Error('Minimum size is 4 (smaller boards have no solution).');
     const random = rng || Math.random;
     for (;;) {
       const solution = randomTreePlacement(size, random);
@@ -243,7 +243,7 @@
     }
   }
 
-  /** Prüft, ob jeder Bereich zusammenhängend ist (nur über Kanten verbunden). */
+  /** Checks whether every region is connected (via edges only). */
   function regionsAreConnected(puzzle) {
     const size = puzzle.size;
     const seen = Array.from({ length: size }, function () {
@@ -278,15 +278,15 @@
   }
 
   /*
-   * Rätsel-IDs zum Teilen.
+   * Puzzle IDs for sharing.
    *
-   * Die ID enthält das Rätsel selbst (nicht nur einen Zufallswert), damit
-   * geteilte Links auch nach Änderungen am Generator gültig bleiben:
-   *   1. Zeichen: Größe in Basis 36 ("4" … "9", "a" = 10)
-   *   Rest:      Bereichsnummer jedes Felds (zeilenweise) als Zahl zur Basis
-   *              `size`, geschrieben in Basis 62 (0-9, a-z, A-Z)
-   * Die Bereiche werden vorher in der Reihenfolge ihres ersten Auftretens
-   * durchnummeriert, damit dasselbe Rätsel immer dieselbe ID bekommt.
+   * The ID contains the puzzle itself (not just a random seed), so shared
+   * links stay valid even after changes to the generator:
+   *   1st character: size in base 36 ("4" … "9", "a" = 10)
+   *   rest:          region number of every cell (row by row) as a number in
+   *                  base `size`, written in base 62 (0-9, a-z, A-Z)
+   * Regions are renumbered in order of first appearance beforehand, so the
+   * same puzzle always gets the same ID.
    */
   const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const MIN_SIZE = 4;
@@ -302,7 +302,7 @@
     });
   }
 
-  /** Liefert die ID eines Rätsels, z. B. "5…" für ein 5×5-Rätsel. */
+  /** Returns the ID of a puzzle, e.g. "5…" for a 5×5 puzzle. */
   function puzzleToId(puzzle) {
     const size = puzzle.size;
     const base = BigInt(size);
@@ -319,8 +319,8 @@
   }
 
   /**
-   * Liest ein Rätsel aus einer ID. Liefert { size, regions } oder null, wenn
-   * die ID ungültig ist oder kein eindeutig lösbares Rätsel beschreibt.
+   * Reads a puzzle from an ID. Returns { size, regions }, or null if the ID
+   * is invalid or does not describe a puzzle with exactly one solution.
    */
   function puzzleFromId(id) {
     if (typeof id !== 'string' || !/^[0-9a-zA-Z]{2,80}$/.test(id)) return null;
@@ -336,20 +336,20 @@
       cells[i] = Number(value % base);
       value /= base;
     }
-    if (value !== 0n) return null; // Zahl zu groß für dieses Feld
+    if (value !== 0n) return null; // number too large for this board
 
     const regions = [];
     for (let row = 0; row < size; row++) regions.push(cells.slice(row * size, (row + 1) * size));
     const puzzle = { size: size, regions: regions };
 
-    if (new Set(cells).size !== size) return null; // nicht genau `size` Bereiche
+    if (new Set(cells).size !== size) return null; // not exactly `size` regions
     if (!regionsAreConnected(puzzle)) return null;
-    if (puzzleToId(puzzle) !== id) return null; // nur die eindeutige Schreibweise zulassen
+    if (puzzleToId(puzzle) !== id) return null; // accept only the canonical spelling
     if (countSolutions(puzzle, 2) !== 1) return null;
     return puzzle;
   }
 
-  /** Formatiert eine Dauer in Millisekunden als "m:ss" bzw. "h:mm:ss". */
+  /** Formats a duration in milliseconds as "m:ss" or "h:mm:ss". */
   function formatDuration(ms) {
     const total = Math.floor(Math.max(0, ms) / 1000);
     const hours = Math.floor(total / 3600);

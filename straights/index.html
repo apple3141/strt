@@ -199,7 +199,7 @@
     </div>
   </section>
 
-  <script src="straights.js?v=d6f0cc0dc0"></script>
+  <script src="straights.js?v=8423484767"></script>
   <script>
     const N = 9;
     const boardEl = document.getElementById('board');
@@ -212,20 +212,20 @@
     const notesToggleEl = document.getElementById('notes-toggle');
     const hintEl = document.getElementById('hint');
 
-    // Ordner des Spiels, z. B. "/strt/straights/". Rätsel liegen unter <Ordner><ID>.
+    // Folder of the game, e.g. "/strt/straights/". Puzzles live at <folder><ID>.
     const gameBase = location.pathname.replace(/[^/]*$/, '');
 
     let puzzle;
-    let values;   // eingetragene Ziffern (weiße Felder ohne Vorgabe), 0 = leer
-    let notes;    // Bitmasken der Notizen je Feld
-    let history_; // Rückgängig-Stapel: frühere { values, notes }
+    let values;   // entered digits (white cells without a given), 0 = empty
+    let notes;    // note bit masks per cell
+    let history_; // undo stack: earlier { values, notes }
     let selected = null;
     let notesMode = false;
-    let solution = null; // wird erst für den ersten Tipp berechnet
-    let hint = null;     // angezeigter Tipp oder null
+    let solution = null; // computed lazily for the first hint
+    let hint = null;     // hint being shown, or null
     let hintCount = 0;
 
-    // Zeitmessung: startet mit der ersten Eingabe, stoppt beim Lösen.
+    // Timer: starts with the first input, stops when solved.
     let startTime = null;
     let endTime = null;
     let ticker = null;
@@ -257,8 +257,8 @@
       updateTimer();
     }
 
-    // Die ID kommt entweder als ?id=<ID> (nach der Weiterleitung durch 404.html)
-    // oder direkt im Pfad …/straights/<ID>.
+    // The ID comes either as ?id=<ID> (after the redirect from 404.html)
+    // or directly in the path …/straights/<ID>.
     function idFromLocation() {
       const fromQuery = new URLSearchParams(location.search).get('id');
       if (fromQuery) return fromQuery;
@@ -300,7 +300,7 @@
       try {
         await navigator.clipboard.writeText(shareEl.value);
       } catch (error) {
-        // Fallback, falls die Zwischenablage-API nicht verfügbar ist.
+        // Fallback in case the Clipboard API is not available.
         shareEl.select();
         document.execCommand('copy');
       }
@@ -327,7 +327,7 @@
     }
 
     function render() {
-      // Doppelte Ziffern werden rot, volle Abschnitte ohne Straße rot umrahmt.
+      // Duplicate digits turn red; full compartments that are not a straight get a red frame.
       const badStraight = new Set();
       for (const comp of Straights.getCompartments(puzzle.black)) {
         const digits = comp.cells.map(i => values[i]);
@@ -364,7 +364,7 @@
         if (hint && hint.focus.includes(i)) cell.classList.add('hint-focus');
         else if (hint && hint.reasons.includes(i)) cell.classList.add('hint-reason');
 
-        // Bei einem Tipp, der Ziffern streicht, zeigt das Feld die Kandidaten mit den gestrichenen in Rot.
+        // For a hint that eliminates digits, the cell shows its candidates with the eliminated ones in red.
         const elimination = hint && hint.eliminate && hint.eliminate.find(e => e.cell === i);
         const shown = elimination ? elimination.keep | elimination.remove : notes[i];
         if (d) {
@@ -439,7 +439,7 @@
       render();
     }
 
-    // Steht die Ziffer in Feld i in derselben Zeile oder Spalte noch einmal?
+    // Does the digit in cell i appear again in the same row or column?
     function isDuplicate(i) {
       const d = digitAt(i);
       const r = Math.floor(i / N);
@@ -481,7 +481,7 @@
       render();
     }
 
-    // Ziffer eintragen und aus den Notizen von Zeile und Spalte entfernen.
+    // Enter a digit and remove it from the notes in its row and column.
     function setValue(i, digit) {
       values[i] = digit;
       const r = Math.floor(i / N);

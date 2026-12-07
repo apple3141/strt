@@ -1,28 +1,27 @@
 /*
- * Straights – Spiellogik (9×9).
+ * Straights – game logic (9×9).
  *
- * Regeln: Das Feld hat weiße und schwarze Felder. Jedes weiße Feld bekommt
- * eine Ziffer von 1 bis 9. In keiner Zeile und keiner Spalte darf eine Ziffer
- * doppelt vorkommen – auch nicht in schwarzen Feldern, die eine Ziffer zeigen.
- * Jede zusammenhängende waagerechte oder senkrechte Reihe weißer Felder
- * (ein „Abschnitt“) muss eine Straße bilden: lückenlos aufeinanderfolgende
- * Ziffern in beliebiger Reihenfolge, z. B. 4-2-5-3.
+ * Rules: the board has white and black cells. Every white cell gets a digit
+ * from 1 to 9. No digit may appear twice in a row or column – including black
+ * cells that show a digit. Every unbroken horizontal or vertical run of white
+ * cells (a "compartment") must form a straight: consecutive digits without
+ * gaps, in any order, e.g. 4-2-5-3.
  *
- * Ein Rätsel ist ein Objekt { black, givens }, beide Arrays mit 81 Einträgen
- * (zeilenweise): black[i] ist true für schwarze Felder, givens[i] ist die
- * vorgegebene Ziffer (0 = leer). Schwarze Felder können eine Ziffer haben.
+ * A puzzle is an object { black, givens }, both arrays with 81 entries
+ * (row by row): black[i] is true for black cells, givens[i] is the given
+ * digit (0 = empty). Black cells may have a digit.
  *
- * Die Datei funktioniert im Browser (als globales Objekt `Straights`) und in
- * Node.js (über require), damit die Logik ohne Browser getestet werden kann.
+ * The file works in the browser (as the global object `Straights`) and in
+ * Node.js (via require), so the logic can be tested without a browser.
  */
 (function (root) {
   'use strict';
 
   const SIZE = 9;
   const CELLS = SIZE * SIZE;
-  const ALL = 0x3fe; // Bits 1 bis 9
+  const ALL = 0x3fe; // bits 1 to 9
 
-  /** Deterministischer Zufallsgenerator (mulberry32), damit Tests reproduzierbar sind. */
+  /** Deterministic random number generator (mulberry32), so tests are reproducible. */
   function createRng(seed) {
     let state = seed >>> 0;
     return function () {
@@ -62,14 +61,14 @@
     return list;
   }
 
-  /** Bitmaske der Ziffern a … a+len-1. */
+  /** Bit mask of the digits a … a+len-1. */
   function rangeMask(a, len) {
     return ((1 << len) - 1) << a;
   }
 
   /**
-   * Liefert alle Abschnitte: zusammenhängende waagerechte bzw. senkrechte
-   * Reihen weißer Felder, jeweils als Liste von Feldnummern.
+   * Returns all compartments: unbroken horizontal or vertical runs of white
+   * cells, each as a list of cell indices.
    */
   function getCompartments(black) {
     const list = [];
@@ -90,7 +89,7 @@
     return list;
   }
 
-  /** Vorbereitete Strukturen für Löser und Prüfung, abhängig nur vom Muster der schwarzen Felder. */
+  /** Precomputed structures for solver and checks; they depend only on the pattern of black cells. */
   function analyze(black) {
     const compartments = getCompartments(black);
     const peers = [];
@@ -104,7 +103,7 @@
       }
       peers.push(list);
     }
-    // Für jeden Abschnitt: die weißen Felder derselben Zeile bzw. Spalte außerhalb des Abschnitts.
+    // For each compartment: the white cells of the same row or column outside the compartment.
     const outside = compartments.map(function (comp) {
       const first = comp.cells[0];
       const line = [];
@@ -119,7 +118,7 @@
     return { compartments: compartments, peers: peers, outside: outside };
   }
 
-  /** Startkandidaten: vorgegebene Ziffern fest, sonst alles außer Ziffern schwarzer Felder in Zeile und Spalte. */
+  /** Initial candidates: givens are fixed, otherwise everything except black-cell digits in the row and column. */
   function initialCandidates(puzzle) {
     const cands = new Uint16Array(CELLS);
     for (let i = 0; i < CELLS; i++) {
@@ -143,14 +142,14 @@
   }
 
   /**
-   * Logische Schlüsse ohne Raten, bis sich nichts mehr ändert:
-   *  - Eine feste Ziffer fällt in Zeile und Spalte überall sonst weg.
-   *  - Ein Abschnitt der Länge L kann nur Straßen a … a+L-1 enthalten, die zu
-   *    den Kandidaten passen; Ziffern außerhalb aller möglichen Straßen fallen weg.
-   *  - Ziffern, die in jeder möglichen Straße liegen, müssen im Abschnitt
-   *    stehen: Sie fallen im Rest der Zeile bzw. Spalte weg, und hat nur ein
-   *    Feld des Abschnitts die Ziffer, steht sie dort.
-   * Liefert false bei einem Widerspruch.
+   * Logical deductions without guessing, until nothing changes any more:
+   *  - A fixed digit is removed everywhere else in its row and column.
+   *  - A compartment of length L can only contain straights a … a+L-1 that fit
+   *    the candidates; digits outside all possible straights are removed.
+   *  - Digits contained in every possible straight must be in the compartment:
+   *    they are removed from the rest of the row or column, and if only one
+   *    cell of the compartment can hold such a digit, it goes there.
+   * Returns false on a contradiction.
    */
   function propagate(cands, info) {
     const done = new Uint8Array(CELLS);
@@ -246,9 +245,9 @@
   }
 
   /**
-   * Sucht Lösungen, höchstens `limit` Stück. Jede Lösung ist ein Array mit 81
-   * Ziffern (schwarze Felder: ihre Ziffer oder 0). Mit `rng` werden Ziffern in
-   * zufälliger Reihenfolge probiert, mit `maxNodes` wird die Suche begrenzt.
+   * Searches for solutions, at most `limit` of them. Each solution is an array
+   * of 81 digits (black cells: their digit or 0). With `rng`, digits are tried
+   * in random order; `maxNodes` limits the search.
    */
   function findSolutions(puzzle, limit, options) {
     const opts = options || {};
@@ -294,27 +293,27 @@
     return solutions;
   }
 
-  /** Zählt die Lösungen, höchstens bis `limit` (mit 2 prüft man auf Eindeutigkeit). */
+  /** Counts the solutions, up to `limit` (use 2 to check for uniqueness). */
   function countSolutions(puzzle, limit) {
     return findSolutions(puzzle, limit).length;
   }
 
-  /** Findet eine Lösung oder null. */
+  /** Finds one solution or null. */
   function solve(puzzle) {
     return findSolutions(puzzle, 1)[0] || null;
   }
 
-  /** True, wenn das Rätsel allein durch logische Schlüsse (ohne Raten) vollständig lösbar ist. */
+  /** True if the puzzle can be solved completely by logical deductions alone (without guessing). */
   function solvableWithoutGuessing(puzzle, info) {
     const cands = initialCandidates(puzzle);
     return propagate(cands, info || analyze(puzzle.black)) && isComplete(cands, puzzle.black);
   }
 
   /**
-   * Prüft einen (teilweise) ausgefüllten Stand. `values` hat 81 Einträge: die
-   * Ziffer in jedem weißen Feld (vorgegeben oder eingetragen, 0 = leer).
-   * Liefert die Nummern aller Felder, die gegen eine Regel verstoßen:
-   * doppelte Ziffern in Zeile/Spalte und vollständig gefüllte Abschnitte ohne Straße.
+   * Checks a (partially) filled state. `values` has 81 entries: the digit in
+   * every white cell (given or entered, 0 = empty).
+   * Returns the indices of all cells that break a rule: duplicate digits in a
+   * row or column, and completely filled compartments that are not a straight.
    */
   function getConflicts(puzzle, values) {
     const digit = function (i) {
@@ -354,7 +353,7 @@
     });
   }
 
-  /** Gelöst, wenn alle weißen Felder gefüllt sind und keine Regel verletzt ist. */
+  /** Solved when all white cells are filled and no rule is broken. */
   function isSolved(puzzle, values) {
     for (let i = 0; i < CELLS; i++) {
       if (!puzzle.black[i] && !values[i]) return false;
@@ -362,10 +361,10 @@
     return getConflicts(puzzle, values).length === 0;
   }
 
-  /** Zufälliges, punktsymmetrisches Muster schwarzer Felder. */
+  /** Random, point-symmetric pattern of black cells. */
   function randomBlackPattern(rng) {
     const black = new Array(CELLS).fill(false);
-    const target = 18 + Math.floor(rng() * 9); // 18 bis 26 schwarze Felder
+    const target = 18 + Math.floor(rng() * 9); // 18 to 26 black cells
     let count = 0;
     for (const i of shuffle(Array.from({ length: 41 }, function (_, k) {
       return k;
@@ -380,12 +379,12 @@
   const MIN_GIVENS_EASY = 22;
 
   /**
-   * Erzeugt ein Rätsel mit genau einer Lösung. Liefert { black, givens, solution }.
-   * Schwierigkeit:
-   *   "easy":   ohne Raten lösbar, mindestens 22 Vorgaben in weißen Feldern
-   *   "medium": ohne Raten lösbar, so wenige Vorgaben wie möglich
-   *   "hard":   eindeutig lösbar, aber nicht allein mit den einfachen Schlüssen
-   *             von `propagate` (wenn möglich; sonst wie "medium" mit weniger Vorgaben)
+   * Generates a puzzle with exactly one solution. Returns { black, givens, solution }.
+   * Difficulty:
+   *   "easy":   solvable without guessing, at least 22 givens in white cells
+   *   "medium": solvable without guessing, as few givens as possible
+   *   "hard":   unique solution, but not solvable with the simple deductions of
+   *             `propagate` alone (if possible; otherwise like "medium" with fewer givens)
    */
   function generatePuzzle(difficulty, rng) {
     const random = rng || Math.random;
@@ -398,7 +397,7 @@
       if (!found.length) continue;
       const solution = found[0];
 
-      // Einigen schwarzen Feldern eine Ziffer geben, die in Zeile und Spalte fehlt.
+      // Give some black cells a digit that is missing from their row and column.
       const givens = solution.slice();
       for (let i = 0; i < CELLS; i++) {
         if (!black[i] || random() > 0.35) continue;
@@ -413,7 +412,7 @@
       }
       for (let i = 0; i < CELLS; i++) solution[i] = black[i] ? givens[i] : solution[i];
 
-      // Vorgaben weißer Felder entfernen, solange das Rätsel eindeutig (bzw. ohne Raten) lösbar bleibt.
+      // Remove givens from white cells as long as the puzzle stays uniquely (or logically) solvable.
       const puzzle = { black: black, givens: givens };
       const whites = [];
       for (let i = 0; i < CELLS; i++) if (!black[i]) whites.push(i);
@@ -435,14 +434,14 @@
   }
 
   /*
-   * Rätsel-IDs zum Teilen.
+   * Puzzle IDs for sharing.
    *
-   * Die ID enthält das Rätsel selbst, damit geteilte Links auch nach
-   * Änderungen am Generator gültig bleiben:
-   *   1. Zeichen: "9" (Feldgröße)
-   *   Rest:      jedes Feld (zeilenweise) als Zahl zur Basis 20, geschrieben
-   *              in Basis 62 (0-9, a-z, A-Z). Feldwerte: 0 = weiß und leer,
-   *              1-9 = weiß mit Vorgabe, 10 = schwarz, 11-19 = schwarz mit Ziffer 1-9.
+   * The ID contains the puzzle itself, so shared links stay valid even after
+   * changes to the generator:
+   *   1st character: "9" (board size)
+   *   rest:          every cell (row by row) as a number in base 20, written
+   *                  in base 62 (0-9, a-z, A-Z). Cell values: 0 = white and empty,
+   *                  1-9 = white with a given, 10 = black, 11-19 = black with digit 1-9.
    */
   const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
@@ -461,8 +460,8 @@
   }
 
   /**
-   * Liest ein Rätsel aus einer ID. Liefert { black, givens } oder null, wenn
-   * die ID ungültig ist oder kein eindeutig lösbares Rätsel beschreibt.
+   * Reads a puzzle from an ID. Returns { black, givens }, or null if the ID
+   * is invalid or does not describe a puzzle with exactly one solution.
    */
   function puzzleFromId(id) {
     if (typeof id !== 'string' || !/^9[0-9a-zA-Z]{1,70}$/.test(id)) return null;
@@ -476,27 +475,25 @@
       black[i] = code >= 10;
       givens[i] = code >= 10 ? code - 10 : code;
     }
-    if (value !== 0n) return null; // Zahl zu groß für ein 9×9-Feld
+    if (value !== 0n) return null; // number too large for a 9×9 board
     const puzzle = { black: black, givens: givens };
-    if (puzzleToId(puzzle) !== id) return null; // nur die eindeutige Schreibweise zulassen
+    if (puzzleToId(puzzle) !== id) return null; // accept only the canonical spelling
     const found = findSolutions(puzzle, 2, { maxNodes: 200000 });
     if (found.length !== 1 || found.aborted) return null;
     return puzzle;
   }
 
   /*
-   * Tipps: der nächste Schritt mit einer Begründung, wie man sie auch von Hand
-   * findet – kein Ausprobieren. Ausgangspunkt ist der aktuelle Spielstand:
-   * eingetragene Ziffern und, falls vorhanden, die Notizen eines Felds.
-   * Dass eine Ziffer schon in derselben Zeile oder Spalte steht, wird
-   * stillschweigend berücksichtigt.
+   * Hints: the next step with a justification a person could find by hand –
+   * no trial and error. The starting point is the current game state: entered
+   * digits and, if present, the notes of a cell. That a digit already appears
+   * in the same row or column is taken into account silently.
    *
-   * Die Techniken werden von einfach nach schwer probiert; der erste Treffer
-   * wird zurückgegeben als
-   *   { technique, text: [Sätze], focus: [Felder], reasons: [Felder],
+   * Techniques are tried from simple to hard; the first match is returned as
+   *   { technique, text: [sentences], focus: [cells], reasons: [cells],
    *     place: { cell, digit } | null,
-   *     eliminate: [{ cell, remove, keep }] | null,   (Bitmasken)
-   *     clear: [Felder] | null, clearNotes: [Felder] | null, applyLabel }
+   *     eliminate: [{ cell, remove, keep }] | null,   (bit masks)
+   *     clear: [cells] | null, clearNotes: [cells] | null, applyLabel }
    */
 
   function rowOf(i) {
@@ -520,7 +517,7 @@
     return joinList(digitsOf(mask).map(String));
   }
 
-  /** "3 or 4" statt "3 and 4". */
+  /** "3 or 4" instead of "3 and 4". */
   function digitChoice(mask) {
     const list = digitsOf(mask).map(String);
     if (list.length <= 1) return list.join('');
@@ -547,7 +544,7 @@
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  /** Kandidaten aus Sicht des Spielers: alles, was nicht in Zeile/Spalte steht und die Notizen zulassen. */
+  /** Candidates from the player's point of view: everything not in the row/column and allowed by the notes. */
   function playerCandidates(puzzle, values, notes) {
     const digit = function (i) {
       return puzzle.black[i] ? puzzle.givens[i] : values[i];
@@ -574,7 +571,7 @@
     return { cands: cands, digit: digit, rowSeen: rowSeen, colSeen: colSeen, notes: notes };
   }
 
-  /** Warum die Ziffern in `mask` in Feld i nicht möglich sind, z. B. "3 and 4 are already in row 2". */
+  /** Why the digits in `mask` are impossible in cell i, e.g. "3 and 4 are already in row 2". */
   function exclusionReason(i, mask, state) {
     const inRow = mask & state.rowSeen[rowOf(i)];
     const inCol = mask & state.colSeen[colOf(i)] & ~inRow;
@@ -592,7 +589,7 @@
     return parts.join('; ');
   }
 
-  /** Warum die Ziffer d in keinem Feld eines Abschnitts stehen kann. */
+  /** Why digit d cannot go in any cell of a compartment. */
   function missingDigitReason(comp, d, state) {
     const first = comp.cells[0];
     if (comp.horizontal && state.rowSeen[rowOf(first)] & (1 << d)) {
@@ -607,7 +604,7 @@
     }).join('; ') + ')';
   }
 
-  /** Mögliche und unmögliche Straßen eines Abschnitts (mit Grund) bei den gegebenen Kandidaten. */
+  /** Possible and impossible straights of a compartment (with reason) for the given candidates. */
   function compartmentRanges(cells, cands) {
     const len = cells.length;
     let union = 0;
@@ -648,7 +645,7 @@
       : 'Possible straights are ' + joinList(texts) + '.';
   }
 
-  /** Begründungen für unmögliche Straßen; Straßen mit demselben Grund werden zusammengefasst. */
+  /** Reasons for impossible straights; straights with the same reason are grouped. */
   function excludedRangeTexts(comp, info, ranges, state) {
     const groups = new Map();
     for (const r of ranges) {
@@ -717,7 +714,7 @@
     };
   }
 
-  // 1. Single candidate: nur noch eine Ziffer möglich (Zeile, Spalte und Notizen schließen alle anderen aus).
+  // 1. Single candidate: only one digit left (row, column and notes exclude all others).
   function findNakedSingle(puzzle, state, notes) {
     for (let i = 0; i < CELLS; i++) {
       if (puzzle.black[i] || state.digit(i) || popcount(state.cands[i]) !== 1) continue;
@@ -748,7 +745,7 @@
     return null;
   }
 
-  // 2. Eine Ziffer muss im Abschnitt stehen, aber nur ein Feld kann sie aufnehmen.
+  // 2. A digit must be in the compartment, but only one cell can hold it.
   function findHiddenSingle(comps, state) {
     for (const comp of comps) {
       if (comp.cells.length < 2) continue;
@@ -794,7 +791,7 @@
     return null;
   }
 
-  // 3. Ziffern, die in keiner möglichen Straße des Abschnitts liegen, fallen weg.
+  // 3. Digits that are not in any possible straight of the compartment are removed.
   function findRangeElimination(comps, state) {
     for (const comp of comps) {
       if (comp.cells.length < 2) continue;
@@ -834,7 +831,7 @@
     return null;
   }
 
-  // 4. Ziffern, die jede mögliche Straße enthält, fallen im Rest von Zeile bzw. Spalte weg.
+  // 4. Digits contained in every possible straight are removed from the rest of the row or column.
   function findRequiredElimination(comps, state) {
     for (const comp of comps) {
       if (comp.cells.length < 2) continue;
@@ -889,7 +886,7 @@
     return result;
   }
 
-  // 5. k Felder einer Zeile/Spalte mit zusammen nur k Kandidaten (nacktes Paar, nackter Dreier).
+  // 5. k cells of a row/column with only k candidates between them (naked pair, naked triple).
   function findNakedSubset(puzzle, state, k) {
     for (const line of lines()) {
       const open = line.cells.filter(function (i) {
@@ -919,7 +916,7 @@
     return null;
   }
 
-  /** Kann der Abschnitt mit `cell` = `digit` noch zu einer Straße ergänzt werden? */
+  /** Can the compartment still be completed to a straight with `cell` = `digit`? */
   function canCompleteStraight(cells, cands, info, cell, digit) {
     for (const r of info.ranges) {
       if (!r.ok || !(r.mask & (1 << digit))) continue;
@@ -943,8 +940,8 @@
   }
 
   /**
-   * Konkreter Grund, warum `cell` = `digit` mit der Straße `range` nicht aufgeht:
-   * ein Feld oder eine kleine Gruppe von Feldern, die zu wenige passende Ziffern haben.
+   * Concrete reason why `cell` = `digit` does not work with the straight `range`:
+   * a cell or a small group of cells with too few matching digits.
    */
   function blockingReason(cells, cands, cell, digit, range) {
     const others = cells.filter(function (i) {
@@ -970,7 +967,7 @@
     return null;
   }
 
-  // 6. Ein Kandidat, mit dem sich der Abschnitt nicht mehr zu einer Straße ergänzen lässt.
+  // 6. A candidate with which the compartment can no longer be completed to a straight.
   function findStraightCombination(comps, state) {
     for (const comp of comps) {
       if (comp.cells.length < 2) continue;
@@ -1014,9 +1011,9 @@
   }
 
   /**
-   * Liefert den nächsten Tipp für den Spielstand oder null, wenn das Rätsel
-   * gelöst ist. `values` und `notes` haben je 81 Einträge (Notizen als
-   * Bitmaske, Bit d = Ziffer d). `solution` ist optional (sonst wird gelöst).
+   * Returns the next hint for the game state, or null if the puzzle is
+   * solved. `values` and `notes` have 81 entries each (notes as bit masks,
+   * bit d = digit d). `solution` is optional (otherwise the puzzle is solved here).
    */
   function getHint(puzzle, values, notes, solution) {
     const sol = solution || solve(puzzle);
@@ -1075,7 +1072,7 @@
       findNakedSubset(puzzle, state, 3);
     if (hint) return hint;
 
-    // Keine der Techniken greift: ein Feld aufdecken (das mit den wenigsten Kandidaten).
+    // None of the techniques applies: reveal a cell (the one with the fewest candidates).
     let best = -1;
     for (let i = 0; i < CELLS; i++) {
       if (puzzle.black[i] || state.digit(i)) continue;
@@ -1093,7 +1090,7 @@
     });
   }
 
-  /** Formatiert eine Dauer in Millisekunden als "m:ss" bzw. "h:mm:ss". */
+  /** Formats a duration in milliseconds as "m:ss" or "h:mm:ss". */
   function formatDuration(ms) {
     const total = Math.floor(Math.max(0, ms) / 1000);
     const hours = Math.floor(total / 3600);
