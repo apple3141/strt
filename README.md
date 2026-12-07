@@ -1,23 +1,34 @@
 # strt
 
-**Alberi** – ein Logikrätsel, das komplett im Browser läuft (nur HTML und JavaScript, kein Backend).
+Kleine Spiele, die komplett im Browser laufen (nur HTML und JavaScript, kein Backend).
 
-Online spielen: https://apple3141.github.io/strt/
+Startseite: https://apple3141.github.io/strt/
 
-## Regeln
+## Aufbau
+
+Jedes Spiel liegt in einem eigenen Ordner und ist unter `/<ordner>/` erreichbar.
+`index.html` im Hauptordner ist die Startseite mit Links auf alle Spiele.
+
+### Alberi (`alberi/`)
+
+https://apple3141.github.io/strt/alberi/
 
 Pflanze in jede Zeile, jede Spalte und jeden farbigen Bereich genau einen Baum.
 Zwei Bäume dürfen sich nicht berühren, auch nicht diagonal.
 
-## Aufbau
+- `alberi/index.html` – Spielfeld und Bedienung
+- `alberi/alberi.js` – Spiellogik: Regeln prüfen, Rätsel lösen und neue, eindeutig lösbare Rätsel erzeugen
+- `alberi/tests/` – Unit-Tests für die Spiellogik
 
-- `index.html` – Spielfeld und Bedienung
-- `alberi.js` – Spiellogik: Regeln prüfen, Rätsel lösen und neue, eindeutig lösbare Rätsel erzeugen
-- `tests/` – Unit-Tests für die Spiellogik
+### Neues Spiel hinzufügen
+
+1. Ordner anlegen, z. B. `sudoku/`, mit einer eigenen `index.html`.
+2. Auf der Startseite (`index.html`) einen Link auf `sudoku/` ergänzen.
+3. Tests als `*.test.js` ablegen – `node --test` findet sie automatisch in allen Ordnern.
 
 ## Tests
 
-Die Tests nutzen den in Node.js eingebauten Test-Runner, es müssen keine Pakete installiert werden:
+Die Tests aller Spiele nutzen den in Node.js eingebauten Test-Runner, es müssen keine Pakete installiert werden:
 
 ```sh
 node --test
