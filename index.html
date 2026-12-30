@@ -26,6 +26,8 @@
     li a:hover { border-color: #888; background: #f7f7f7; }
     .name { font-size: 1.25rem; font-weight: bold; }
     .desc { color: #555; }
+    .medal { display: block; margin-top: 0.35rem; font-weight: 600; color: #2f6b3a; }
+    .medal.none { font-weight: normal; color: #777; }
   </style>
 </head>
 <body>
@@ -35,6 +37,7 @@
       <a href="alberi/">
         <span class="name">🌳 Alberi</span><br>
         <span class="desc">Logic puzzle: plant exactly one tree in every row, column and region.</span>
+        <span class="medal" id="alberi-medal" hidden></span>
       </a>
     </li>
     <li>
@@ -50,5 +53,28 @@
       </a>
     </li>
   </ul>
+
+  <script src="alberi/levels.js?v=16dc67a6c7"></script>
+  <script>
+    // Alberi: overall medal and solved level puzzles, from the progress saved in this browser.
+    (function () {
+      if (typeof AlberiLevels === 'undefined') return;
+      let storage = null;
+      try {
+        storage = window.localStorage;
+      } catch (error) {
+        return; // storage blocked: nothing to show
+      }
+      const progress = AlberiLevels.loadProgress(storage);
+      const summary = AlberiLevels.summary(new Set(Object.keys(progress.solved)));
+      if (summary.solved === 0) return;
+      const medals = { gold: '🥇 Gold', silver: '🥈 Silver', bronze: '🥉 Bronze' };
+      const el = document.getElementById('alberi-medal');
+      el.textContent = (summary.medal === 'none' ? 'Overall medal: none yet' : `Overall medal: ${medals[summary.medal]}`) +
+        ` · ${summary.solved} of ${summary.total} level puzzles solved`;
+      el.classList.toggle('none', summary.medal === 'none');
+      el.hidden = false;
+    })();
+  </script>
 </body>
 </html>

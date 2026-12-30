@@ -228,6 +228,44 @@
     return lowest;
   }
 
+  /*
+   * Saved progress: { solved: { <ID>: <best time in ms> } } under PROGRESS_KEY
+   * in localStorage. Shared by the game and the start page.
+   */
+  const PROGRESS_KEY = 'alberi-progress';
+
+  /** Reads the saved progress from `storage` (e.g. localStorage); empty if there is none. */
+  function loadProgress(storage) {
+    try {
+      const saved = JSON.parse(storage.getItem(PROGRESS_KEY));
+      if (saved && saved.solved && typeof saved.solved === 'object') return saved;
+    } catch (error) {
+      // No storage, or broken saved progress: start from scratch.
+    }
+    return { solved: {} };
+  }
+
+  /** Writes the progress to `storage`; returns false if that is not possible. */
+  function saveProgress(storage, progress) {
+    try {
+      storage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+      return true;
+    } catch (error) {
+      return false; // e.g. private mode: progress lasts until the page is closed
+    }
+  }
+
+  /** Overall medal and number of solved level puzzles, for a set of solved IDs. */
+  function summary(solved) {
+    let count = 0;
+    let total = 0;
+    LEVELS.forEach(function (level, index) {
+      count += solvedCount(index, solved);
+      total += level.puzzles.length;
+    });
+    return { medal: overallMedal(solved), solved: count, total: total };
+  }
+
   /** Finds the level and position of a puzzle ID, or null. */
   function findPuzzle(id) {
     for (let index = 0; index < LEVELS.length; index++) {
@@ -246,6 +284,10 @@
     isUnlocked: isUnlocked,
     overallMedal: overallMedal,
     findPuzzle: findPuzzle,
+    PROGRESS_KEY: PROGRESS_KEY,
+    loadProgress: loadProgress,
+    saveProgress: saveProgress,
+    summary: summary,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

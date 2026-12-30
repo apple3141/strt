@@ -42,7 +42,15 @@ Level puzzles are opened with `?level=<n>&puzzle=<m>`.
 - `alberi/tools/generate-levels.js` – generates the level puzzles with fixed seeds and writes them into
   `levels.js` (`node alberi/tools/generate-levels.js`); sizes and difficulties per level are set there
 
-`levels.js` is also loaded with a version tag (`levels.js?v=<tag>`), which a test checks.
+Every solved puzzle is celebrated with confetti; completing a level (all 10 puzzles) brings a big show
+with a golden medal window, fireworks and golden confetti (a special one for completing all levels).
+With the system setting "reduce motion" there are no particles. The start page shows the overall medal
+and the number of solved level puzzles from the progress saved in the browser.
+
+- `alberi/celebrate.js` – the confetti and the level-complete show (one full-screen canvas)
+
+`levels.js` and `celebrate.js` are also loaded with a version tag (`…?v=<tag>`, `levels.js` on the start
+page as well), which tests check.
 
 - `alberi/index.html` – board and controls
 - `alberi/alberi.js` – game logic: checks the rules, solves puzzles and generates new puzzles with exactly one solution

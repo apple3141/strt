@@ -76,16 +76,53 @@ test('a level puzzle is found by its ID', () => {
   assert.equal(Levels.findPuzzle('52Cxr1dr7Y'), null);
 });
 
-test('index.html loads levels.js with the current version tag', () => {
-  const dir = path.join(__dirname, '..');
-  const hash = crypto
+// Browsers cache the scripts: after a change, the tag in the page must change too.
+function versionTag(file) {
+  return crypto
     .createHash('sha256')
-    .update(fs.readFileSync(path.join(dir, 'levels.js')))
+    .update(fs.readFileSync(path.join(__dirname, '..', file)))
     .digest('hex')
     .slice(0, 10);
-  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
-  assert.ok(
-    html.includes(`<script src="levels.js?v=${hash}"></script>`),
-    `alberi/index.html must contain: <script src="levels.js?v=${hash}"></script>`
-  );
+}
+
+for (const [page, script, file] of [
+  ['alberi/index.html', 'levels.js', 'levels.js'],
+  ['alberi/index.html', 'celebrate.js', 'celebrate.js'],
+  ['index.html', 'alberi/levels.js', 'levels.js'],
+]) {
+  test(`${page} loads ${script} with the current version tag`, () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', '..', page), 'utf8');
+    const tag = `<script src="${script}?v=${versionTag(file)}"></script>`;
+    assert.ok(html.includes(tag), `${page} must contain: ${tag}`);
+  });
+}
+
+// --- Saved progress ---
+
+function memoryStorage(initial) {
+  const data = new Map(Object.entries(initial || {}));
+  return {
+    getItem: (key) => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => data.set(key, String(value)),
+  };
+}
+
+test('progress is saved and loaded again', () => {
+  const storage = memoryStorage();
+  assert.deepEqual(Levels.loadProgress(storage), { solved: {} });
+  const progress = { solved: { [LEVELS[0].puzzles[0]]: 12345 } };
+  assert.equal(Levels.saveProgress(storage, progress), true);
+  assert.deepEqual(Levels.loadProgress(storage), progress);
+});
+
+test('missing or broken progress starts from scratch', () => {
+  assert.deepEqual(Levels.loadProgress(null), { solved: {} });
+  assert.deepEqual(Levels.loadProgress(memoryStorage({ [Levels.PROGRESS_KEY]: '{oops' })), { solved: {} });
+  assert.deepEqual(Levels.loadProgress(memoryStorage({ [Levels.PROGRESS_KEY]: '{"solved":5}' })), { solved: {} });
+  assert.equal(Levels.saveProgress(null, { solved: {} }), false);
+});
+
+test('the summary gives the overall medal and the number of solved puzzles', () => {
+  assert.deepEqual(Levels.summary(new Set()), { medal: 'none', solved: 0, total: 100 });
+  assert.deepEqual(Levels.summary(solvedWith(new Array(10).fill(8))), { medal: 'silver', solved: 80, total: 100 });
 });
