@@ -223,6 +223,44 @@ test('invalid two-tree IDs are rejected', () => {
   }
 });
 
+// --- Difficulty rating ---
+
+test('the sample puzzle is rated easy and solved by logic', () => {
+  const rating = Alberi.rateDifficulty(PUZZLE);
+  assert.equal(rating.level, 'easy');
+  assert.equal(rating.solved, true);
+  assert.deepEqual(rating.trees, SOLUTION);
+});
+
+for (const [trees, sizes] of [[1, [5, 8, 10]], [2, [8, 10]]]) {
+  for (const size of sizes) {
+    test(`the rating solves ${trees}-tree ${size}×${size} puzzles correctly`, () => {
+      for (let seed = 1; seed <= 4; seed++) {
+        const puzzle = Alberi.generatePuzzle(size, Alberi.createRng(seed), trees);
+        const rating = Alberi.rateDifficulty(puzzle);
+        assert.ok(['easy', 'medium', 'hard'].includes(rating.level));
+        assert.equal(rating.solved, true, 'solved without guessing');
+        // Every deduction must be right: the trees found are the solution.
+        assert.deepEqual(rating.trees, puzzle.solution);
+      }
+    });
+  }
+}
+
+test('the rating spreads classic 8×8 puzzles over all three levels', () => {
+  const levels = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    levels.add(Alberi.rateDifficulty(Alberi.generatePuzzle(8, Alberi.createRng(seed))).level);
+  }
+  assert.deepEqual([...levels].sort(), ['easy', 'hard', 'medium']);
+});
+
+test('the rating reports a score and the steps per technique', () => {
+  const rating = Alberi.rateDifficulty(Alberi.generatePuzzle(10, Alberi.createRng(3), 2));
+  assert.ok(rating.score > 0);
+  assert.ok(Object.values(rating.steps).every((n) => Number.isInteger(n) && n >= 0));
+});
+
 // --- Browser cache ---
 
 test('index.html loads alberi.js with the current version tag', () => {
