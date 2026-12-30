@@ -549,14 +549,28 @@
    * simplest technique that still makes progress (see TECHNIQUES). Every step
    * adds the weight of its technique to a score; basic steps (neighbours of a
    * tree, full rows, the last free cells) are free. The score gives the level:
-   * below 15 easy, below 40 medium, otherwise hard. For the two-tree variant
+   * below 5 very easy, below 15 easy, below 30 medium, below 60 hard,
+   * otherwise very hard. For the two-tree variant
    * the limits are four times as high, so its puzzles are rated against each
    * other as well.
    */
   const UNKNOWN = 0;
   const EMPTY = 1;
   const TREE = 2;
-  const LEVEL_LIMITS = [15, 40]; // score limits for easy and medium (one-tree variant)
+  // The difficulty levels from easy to hard, and the score each one ends at
+  // (for the one-tree variant; the last level has no limit).
+  const LEVELS = ['very-easy', 'easy', 'medium', 'hard', 'very-hard'];
+  const LEVEL_LIMITS = [5, 15, 30, 60];
+
+  /** Lowest and highest (excluded) score of a level. */
+  function levelRange(level, trees) {
+    const factor = (trees || 1) * (trees || 1);
+    const index = LEVELS.indexOf(level);
+    return {
+      low: index === 0 ? 0 : LEVEL_LIMITS[index - 1] * factor,
+      high: index < LEVEL_LIMITS.length ? LEVEL_LIMITS[index] * factor : Infinity,
+    };
+  }
 
   function createGrid(puzzle) {
     const size = puzzle.size;
@@ -869,7 +883,8 @@
 
   /**
    * Rates how hard a puzzle is to solve by logic alone.
-   * Returns { level: 'easy' | 'medium' | 'hard', score, steps, solved, trees },
+   * Returns { level, score, steps, solved, trees }, where `level` is one of
+   * LEVELS ('very-easy', 'easy', 'medium', 'hard', 'very-hard'),
    * where `steps` counts how often each technique was used, `solved` is false
    * if the techniques got stuck (such puzzles count as hard) and `trees` lists
    * the trees found.
@@ -896,9 +911,13 @@
       return value !== UNKNOWN;
     });
     const factor = grid.k * grid.k;
-    let level = 'hard';
-    if (solved && score < LEVEL_LIMITS[0] * factor) level = 'easy';
-    else if (solved && score < LEVEL_LIMITS[1] * factor) level = 'medium';
+    let level = LEVELS[LEVELS.length - 1];
+    if (solved) {
+      const index = LEVEL_LIMITS.findIndex(function (limit) {
+        return score < limit * factor;
+      });
+      if (index !== -1) level = LEVELS[index];
+    }
     const trees = [];
     cells.forEach(function (value, cell) {
       if (value === TREE) trees.push({ row: Math.floor(cell / grid.size), col: cell % grid.size });
@@ -911,18 +930,16 @@
    * (0 = the level matches).
    */
   function difficultyGap(rating, level, trees) {
-    const factor = (trees || 1) * (trees || 1);
-    const low = level === 'easy' ? 0 : level === 'medium' ? LEVEL_LIMITS[0] * factor : LEVEL_LIMITS[1] * factor;
-    const high = level === 'easy' ? LEVEL_LIMITS[0] * factor : level === 'medium' ? LEVEL_LIMITS[1] * factor : Infinity;
-    if (!rating.solved) return level === 'hard' ? 0 : Infinity;
-    if (rating.score < low) return low - rating.score;
-    if (rating.score >= high) return rating.score - high + 1;
+    const range = levelRange(level, trees);
+    if (!rating.solved) return range.high === Infinity ? 0 : Infinity;
+    if (rating.score < range.low) return range.low - rating.score;
+    if (rating.score >= range.high) return rating.score - range.high + 1;
     return 0;
   }
 
   /**
    * Generates up to `attempts` puzzles and returns the first one with the
-   * wanted difficulty ('easy', 'medium' or 'hard'), or else the closest one,
+   * wanted difficulty (one of LEVELS), or else the closest one,
    * as { puzzle, rating, matched }. Pass the result of an earlier call as
    * `best` to continue a search in several parts.
    */
@@ -964,6 +981,8 @@
     SIZES: SIZES,
     rateDifficulty: rateDifficulty,
     searchPuzzle: searchPuzzle,
+    LEVELS: LEVELS,
+    levelRange: levelRange,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

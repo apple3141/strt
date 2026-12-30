@@ -2,8 +2,13 @@
 // Run from the repository root: node alberi/tools/generate-levels.js
 //
 // The puzzles are generated with fixed seeds, so running the script again
-// gives the same levels. Every level has 10 puzzles with the difficulties
+// gives the same levels. Every level has 10 puzzles from the score bands
 // listed below, sorted from the easiest to the hardest (by score).
+//
+// The bands are the three steps the game used when the levels were made
+// (one tree: below 15, below 40, from 40; two trees: four times that). They
+// are kept here so the levels stay the same – changing them changes the
+// puzzles, and players lose their progress on the replaced ones.
 const fs = require('node:fs');
 const path = require('node:path');
 const Alberi = require('../alberi.js');
@@ -21,6 +26,13 @@ const LEVEL_SPECS = [
   { trees: 2, size: 10, levels: { medium: 2, hard: 8 } },
 ];
 
+function scoreBand(rating, trees) {
+  const factor = trees * trees;
+  if (rating.solved && rating.score < 15 * factor) return 'easy';
+  if (rating.solved && rating.score < 40 * factor) return 'medium';
+  return 'hard';
+}
+
 const seen = new Set();
 const levels = LEVEL_SPECS.map((spec, index) => {
   const rng = Alberi.createRng(1000 + index);
@@ -31,8 +43,9 @@ const levels = LEVEL_SPECS.map((spec, index) => {
     const id = Alberi.puzzleToId(puzzle);
     if (seen.has(id)) continue;
     const rating = Alberi.rateDifficulty(puzzle);
-    if (!(missing[rating.level] > 0)) continue;
-    missing[rating.level]--;
+    const band = scoreBand(rating, spec.trees);
+    if (!(missing[band] > 0)) continue;
+    missing[band]--;
     seen.add(id);
     found.push({ id, score: rating.score });
   }
