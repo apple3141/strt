@@ -906,6 +906,39 @@
     return { level: level, score: score, steps: steps, solved: solved, trees: trees };
   }
 
+  /**
+   * How far a rating is from the wanted level, measured in score points
+   * (0 = the level matches).
+   */
+  function difficultyGap(rating, level, trees) {
+    const factor = (trees || 1) * (trees || 1);
+    const low = level === 'easy' ? 0 : level === 'medium' ? LEVEL_LIMITS[0] * factor : LEVEL_LIMITS[1] * factor;
+    const high = level === 'easy' ? LEVEL_LIMITS[0] * factor : level === 'medium' ? LEVEL_LIMITS[1] * factor : Infinity;
+    if (!rating.solved) return level === 'hard' ? 0 : Infinity;
+    if (rating.score < low) return low - rating.score;
+    if (rating.score >= high) return rating.score - high + 1;
+    return 0;
+  }
+
+  /**
+   * Generates up to `attempts` puzzles and returns the first one with the
+   * wanted difficulty ('easy', 'medium' or 'hard'), or else the closest one,
+   * as { puzzle, rating, matched }. Pass the result of an earlier call as
+   * `best` to continue a search in several parts.
+   */
+  function searchPuzzle(size, trees, difficulty, rng, attempts, best) {
+    let result = best || null;
+    for (let i = 0; i < attempts && !(result && result.matched); i++) {
+      const puzzle = generatePuzzle(size, rng, trees);
+      const rating = rateDifficulty(puzzle);
+      const gap = difficultyGap(rating, difficulty, trees);
+      if (!result || gap < result.gap) {
+        result = { puzzle: puzzle, rating: rating, gap: gap, matched: gap === 0 };
+      }
+    }
+    return result;
+  }
+
   /** Formats a duration in milliseconds as "m:ss" or "h:mm:ss". */
   function formatDuration(ms) {
     const total = Math.floor(Math.max(0, ms) / 1000);
@@ -930,6 +963,7 @@
     regionsAreConnected: regionsAreConnected,
     SIZES: SIZES,
     rateDifficulty: rateDifficulty,
+    searchPuzzle: searchPuzzle,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

@@ -26,6 +26,11 @@ n rows/columns" and, as the last resort, trying out a cell and following it to a
 step adds the weight of its technique to a score; below 15 is easy, below 40 medium, otherwise hard
 (for the two-tree variant four times these limits).
 
+When creating a new puzzle, a difficulty can be chosen (Any, Easy, Medium, Hard). The page then generates
+and rates puzzles (`Alberi.searchPuzzle`, in small parts so the page stays responsive) until one matches;
+after 10 seconds it takes the closest one. Small boards (5×5, and 8×8 with two trees) practically never
+give hard puzzles, so "Hard" is not offered there.
+
 - `alberi/index.html` – board and controls
 - `alberi/alberi.js` – game logic: checks the rules, solves puzzles and generates new puzzles with exactly one solution
 - `alberi/tests/` – unit tests for the game logic
