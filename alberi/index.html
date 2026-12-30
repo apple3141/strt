@@ -644,10 +644,19 @@
       document.getElementById('level-position').textContent =
         `Puzzle ${position + 1} of ${level.puzzles.length}` +
         (best === undefined ? '' : ` · ✓ best ${Alberi.formatDuration(best)}`);
+      // An already solved puzzle offers the way on right away.
+      if (best !== undefined) showNextButton(index, position);
+    }
+
+    function showNextButton(index, position) {
+      const next = nextLevelPuzzle(index, position);
+      nextPuzzleEl.hidden = !next;
+      nextPuzzleEl.onclick = next ? () => go(levelUrl(next.level, next.puzzle)) : null;
     }
 
     // The next puzzle to play after `position`: the next unsolved one in the
     // level, else the first unsolved one of the next level (if it is open).
+    // If everything there is solved: simply the following puzzle.
     function nextLevelPuzzle(index, position) {
       const solved = solvedSet();
       const puzzles = Levels.LEVELS[index].puzzles;
@@ -658,6 +667,10 @@
       if (index + 1 < Levels.LEVELS.length && Levels.isUnlocked(index + 1, solved)) {
         const p = Levels.LEVELS[index + 1].puzzles.findIndex(id => !solved.has(id));
         if (p !== -1) return { level: index + 1, puzzle: p };
+      }
+      if (position + 1 < puzzles.length) return { level: index, puzzle: position + 1 };
+      if (index + 1 < Levels.LEVELS.length && Levels.isUnlocked(index + 1, solved)) {
+        return { level: index + 1, puzzle: 0 };
       }
       return null;
     }
@@ -695,9 +708,7 @@
       levelResultEl.textContent =
         `${Levels.solvedCount(index, after)} of 10 solved in level ${index + 1}. ` + notes.join(' ');
 
-      const next = nextLevelPuzzle(index, found.puzzle);
-      nextPuzzleEl.hidden = !next;
-      nextPuzzleEl.onclick = next ? () => go(levelUrl(next.level, next.puzzle)) : null;
+      showNextButton(index, found.puzzle);
 
       const total = Levels.LEVELS[index].puzzles.length;
       const completed = Levels.solvedCount(index, before) < total && Levels.solvedCount(index, after) === total;
