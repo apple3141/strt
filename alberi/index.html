@@ -249,7 +249,8 @@
   </section>
 
   <script src="alberi.js?v=8b53688ba1"></script>
-  <script src="levels.js?v=ab5874eee7"></script>
+  <script src="levels.js?v=16dc67a6c7"></script>
+  <script src="celebrate.js?v=df2a976daa"></script>
   <script>
     const COLORS = [
       '#f4b6b6', '#b6d7f4', '#c8e6b0', '#f9e2a6', '#d9c2ef',
@@ -440,27 +441,19 @@
     const MEDAL_TEXT = {
       gold: '🥇 Gold', silver: '🥈 Silver', bronze: '🥉 Bronze', none: 'No medal yet',
     };
-    const PROGRESS_KEY = 'alberi-progress';
-
-    // Solved level puzzles, saved in this browser: { solved: { <ID>: <best time in ms> } }.
-    function loadProgress() {
+    // Solved level puzzles, saved in this browser (see AlberiLevels.loadProgress).
+    function storage() {
       try {
-        const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY));
-        if (saved && typeof saved.solved === 'object') return saved;
+        return window.localStorage;
       } catch (error) {
-        // No or broken saved progress: start from scratch.
+        return null; // blocked by the browser
       }
-      return { solved: {} };
     }
 
-    let progress = loadProgress();
+    let progress = Levels.loadProgress(storage());
 
     function saveProgress() {
-      try {
-        localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
-      } catch (error) {
-        // Storage unavailable (e.g. private mode): progress lasts until the page is closed.
-      }
+      Levels.saveProgress(storage(), progress);
     }
 
     function solvedSet() {
@@ -606,16 +599,22 @@
       return null;
     }
 
-    // Called once when a puzzle is solved: saves level progress and reports medals.
+    // Called once when a puzzle is solved: saves level progress, reports medals
+    // and celebrates – confetti for every puzzle, a big show for a completed level.
+    function celebrateSolved(time) {
+      if (!recordSolved(time)) Celebrate.confetti(boardEl);
+    }
+
+    // Saves the progress; returns true if it showed the big show for a completed level.
     function recordSolved(time) {
       const found = Levels.findPuzzle(puzzleId);
-      if (!found) return;
+      if (!found) return false;
       const before = solvedSet();
-      if (!Levels.isUnlocked(found.level, before)) return; // locked levels do not count
+      if (!Levels.isUnlocked(found.level, before)) return false; // locked levels do not count
       const previous = progress.solved[puzzleId];
       progress.solved[puzzleId] = previous === undefined ? time : Math.min(previous, time);
       saveProgress();
-      if (!current) return;
+      if (!current) return false;
 
       const after = solvedSet();
       const index = found.level;
@@ -636,6 +635,26 @@
       const next = nextLevelPuzzle(index, found.puzzle);
       nextPuzzleEl.hidden = !next;
       nextPuzzleEl.onclick = next ? () => go(levelUrl(next.level, next.puzzle)) : null;
+
+      const total = Levels.LEVELS[index].puzzles.length;
+      const completed = Levels.solvedCount(index, before) < total && Levels.solvedCount(index, after) === total;
+      if (!completed) return false;
+      if (overallAfter === 'gold' && overallBefore !== 'gold') {
+        Celebrate.levelComplete({
+          medal: '🏆',
+          title: 'Alberi complete!',
+          text: 'You solved all 100 puzzles of all 10 levels. Overall medal: 🥇 Gold!',
+          button: 'Wonderful',
+        });
+      } else {
+        const opens = index + 1 < Levels.LEVELS.length ? ` Level ${index + 2} is waiting for you.` : '';
+        Celebrate.levelComplete({
+          medal: '🥇',
+          title: `Level ${index + 1} complete!`,
+          text: `All ${total} puzzles solved – gold medal!${opens}`,
+        });
+      }
+      return true;
     }
 
     function showFreePlay() {
@@ -722,7 +741,7 @@
       const solved = Alberi.isSolved(puzzle, placed);
       if (solved && startTime !== null && endTime === null) {
         stopTimer();
-        recordSolved(endTime - startTime);
+        celebrateSolved(endTime - startTime);
       }
 
       boardEl.style.gridTemplateColumns = `repeat(${size}, var(--cell))`;
