@@ -19,17 +19,19 @@ Two trees must not touch, not even diagonally.
 There are two variants: **Standard** (one tree, 5×5 to 10×10) and **Extended** (two trees in every
 row, column and region, 8×8 to 10×10 – smaller boards have no solution with two trees).
 
-Every puzzle shows its difficulty (easy, medium or hard, `Alberi.rateDifficulty`). The puzzle is solved
+Every puzzle shows its difficulty on a five-step scale (very easy, easy, medium, hard, very hard;
+`Alberi.rateDifficulty`). The puzzle is solved
 step by step like a person would, always with the simplest technique that still makes progress: basic
 steps (neighbours of a tree, full rows, last free cells), "a tree here leaves no room", "n regions lie in
 n rows/columns" and, as the last resort, trying out a cell and following it to a contradiction. Every
-step adds the weight of its technique to a score; below 15 is easy, below 40 medium, otherwise hard
-(for the two-tree variant four times these limits).
+step adds the weight of its technique to a score; below 5 is very easy, below 15 easy, below 30 medium,
+below 60 hard, otherwise very hard (for the two-tree variant four times these limits).
 
-When creating a new puzzle, a difficulty can be chosen (Any, Easy, Medium, Hard). The page then generates
+When creating a new puzzle, a difficulty can be chosen (Any or one of the five steps). The page then generates
 and rates puzzles (`Alberi.searchPuzzle`, in small parts so the page stays responsive) until one matches;
-after 10 seconds it takes the closest one. Small boards (5×5, and 8×8 with two trees) practically never
-give hard puzzles, so "Hard" is not offered there.
+after 10 seconds it takes the closest one. Difficulties that a board size practically never gives are
+not offered there: with one tree, "Hard" from 7×7 and "Very hard" from 8×8; with two trees, "Very easy"
+only on 8×8, "Hard" and "Very hard" from 9×9.
 
 **Levels** (the page opens with them; **Free play** is the generator described above): 10 levels with
 10 fixed puzzles each, getting harder within a level. Levels 1–5 are standard, 6–10 extended. Level 1
@@ -40,7 +42,8 @@ Level puzzles are opened with `?level=<n>&puzzle=<m>`.
 
 - `alberi/levels.js` – the level puzzles (as IDs) and the rules for unlocking and medals
 - `alberi/tools/generate-levels.js` – generates the level puzzles with fixed seeds and writes them into
-  `levels.js` (`node alberi/tools/generate-levels.js`); sizes and difficulties per level are set there
+  `levels.js` (`node alberi/tools/generate-levels.js`); sizes and score bands per level are set there
+  (it keeps the three steps of the earlier scale, so the levels stay the same)
 
 Every solved puzzle is celebrated with confetti; completing a level (all 10 puzzles) brings a big show
 with a golden medal window, fireworks and golden confetti (a special one for completing all levels).

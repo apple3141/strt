@@ -63,9 +63,11 @@
     .cell.conflict { box-shadow: inset 0 0 0 3px #d00; }
     #difficulty { margin: 0 0 0.25rem; color: #555; }
     #difficulty .pips { letter-spacing: 0.1em; }
+    #difficulty.very-easy .pips { color: #2a9d8f; }
     #difficulty.easy .pips { color: #1a7f37; }
     #difficulty.medium .pips { color: #b35900; }
     #difficulty.hard .pips { color: #c00; }
+    #difficulty.very-hard .pips { color: #6a1b9a; }
     #timer {
       font-variant-numeric: tabular-nums;
       color: #555;
@@ -221,9 +223,11 @@
       Difficulty
       <select id="level">
         <option value="any" selected>Any</option>
+        <option value="very-easy">Very easy</option>
         <option value="easy">Easy</option>
         <option value="medium">Medium</option>
         <option value="hard">Hard</option>
+        <option value="very-hard">Very hard</option>
       </select>
     </label>
     <button id="new">New puzzle</button>
@@ -248,7 +252,7 @@
   </section>
   </section>
 
-  <script src="alberi.js?v=8b53688ba1"></script>
+  <script src="alberi.js?v=a21c64a881"></script>
   <script src="levels.js?v=16dc67a6c7"></script>
   <script src="celebrate.js?v=df2a976daa"></script>
   <script>
@@ -265,25 +269,49 @@
     const rulesCountEl = document.getElementById('rules-count');
 
     const levelEl = document.getElementById('level');
-    const hardOption = levelEl.querySelector('option[value="hard"]');
 
     // Sizes offered per variant (trees per row, column and region), the default
-    // size and the smallest size with hard puzzles (smaller boards practically
-    // never give one).
+    // size, and the sizes on which a difficulty can be chosen ({ min, max }; all
+    // sizes if not listed): other boards practically never give such puzzles.
     const VARIANTS = {
-      1: { sizes: [5, 6, 7, 8, 9, 10], defaultSize: 8, hardFrom: 6 },
-      2: { sizes: [8, 9, 10], defaultSize: 10, hardFrom: 9 },
+      1: {
+        sizes: [5, 6, 7, 8, 9, 10],
+        defaultSize: 8,
+        levels: { hard: { min: 7 }, 'very-hard': { min: 8 } },
+      },
+      2: {
+        sizes: [8, 9, 10],
+        defaultSize: 10,
+        levels: { 'very-easy': { max: 8 }, hard: { min: 9 }, 'very-hard': { min: 9 } },
+      },
     };
 
     // Searching for a puzzle of a wanted difficulty gives up after this time
     // and takes the closest puzzle found.
     const SEARCH_TIME = 10000;
 
+    function levelAvailable(level, trees, size) {
+      const range = VARIANTS[trees].levels[level];
+      return !range || (size >= (range.min ?? 0) && size <= (range.max ?? Infinity));
+    }
+
+    // Disables difficulties the chosen board does not offer; if the chosen one
+    // is gone, takes the nearest one towards medium.
     function updateLevels() {
-      const hardAvailable = Number(sizeEl.value) >= VARIANTS[selectedTrees()].hardFrom;
-      hardOption.disabled = !hardAvailable;
-      hardOption.title = hardAvailable ? '' : 'Only on larger boards';
-      if (!hardAvailable && levelEl.value === 'hard') levelEl.value = 'medium';
+      const trees = selectedTrees();
+      const size = Number(sizeEl.value);
+      for (const option of levelEl.options) {
+        const available = option.value === 'any' || levelAvailable(option.value, trees, size);
+        option.disabled = !available;
+        option.title = available ? '' : 'Not on this board size';
+      }
+      if (levelEl.selectedOptions[0].disabled) {
+        const index = Alberi.LEVELS.indexOf(levelEl.value);
+        const middle = Alberi.LEVELS.indexOf('medium');
+        let next = index;
+        while (!levelAvailable(Alberi.LEVELS[next], trees, size)) next += Math.sign(middle - next);
+        levelEl.value = Alberi.LEVELS[next];
+      }
     }
 
     function fillSizes(trees, selected) {
@@ -322,7 +350,9 @@
         return;
       }
       difficultyEl.className = '';
-      difficultyEl.textContent = `Looking for a ${LEVEL_TEXT[level][0].toLowerCase()} puzzle…`;
+      const wanted = LEVEL_TEXT[level][0].toLowerCase();
+      const article = /^[aeiou]/.test(wanted) ? 'an' : 'a';
+      difficultyEl.textContent = `Looking for ${article} ${wanted} puzzle…`;
       const deadline = Date.now() + SEARCH_TIME;
       let best = null;
       while (!(best && best.matched) && Date.now() < deadline) {
@@ -339,7 +369,7 @@
       showPuzzle(id, addToHistory);
       if (!best.matched) {
         messageEl.textContent =
-          `No ${LEVEL_TEXT[level][0].toLowerCase()} puzzle found in time – here is the closest one.`;
+          `No ${wanted} puzzle found in time – here is the closest one.`;
       }
     }
     const messageEl = document.getElementById('message');
@@ -354,7 +384,13 @@
 
     // Difficulty of the current puzzle (Alberi.rateDifficulty). It is computed
     // right after the board is shown, so the board does not wait for it.
-    const LEVEL_TEXT = { easy: ['Easy', 1], medium: ['Medium', 2], hard: ['Hard', 3] };
+    const LEVEL_TEXT = {
+      'very-easy': ['Very easy', 1],
+      easy: ['Easy', 2],
+      medium: ['Medium', 3],
+      hard: ['Hard', 4],
+      'very-hard': ['Very hard', 5],
+    };
     const ratings = new Map();
 
     function showDifficulty() {
@@ -367,7 +403,7 @@
         const [text, pips] = LEVEL_TEXT[ratings.get(id)];
         difficultyEl.className = ratings.get(id);
         difficultyEl.innerHTML =
-          `Difficulty: <span class="pips" aria-hidden="true">${'●'.repeat(pips)}${'○'.repeat(3 - pips)}</span> ${text}`;
+          `Difficulty: <span class="pips" aria-hidden="true">${'●'.repeat(pips)}${'○'.repeat(5 - pips)}</span> ${text}`;
       }, 0);
     }
 

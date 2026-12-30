@@ -225,9 +225,9 @@ test('invalid two-tree IDs are rejected', () => {
 
 // --- Difficulty rating ---
 
-test('the sample puzzle is rated easy and solved by logic', () => {
+test('the sample puzzle is rated very easy and solved by logic', () => {
   const rating = Alberi.rateDifficulty(PUZZLE);
-  assert.equal(rating.level, 'easy');
+  assert.equal(rating.level, 'very-easy');
   assert.equal(rating.solved, true);
   assert.deepEqual(rating.trees, SOLUTION);
 });
@@ -238,7 +238,7 @@ for (const [trees, sizes] of [[1, [5, 8, 10]], [2, [8, 10]]]) {
       for (let seed = 1; seed <= 4; seed++) {
         const puzzle = Alberi.generatePuzzle(size, Alberi.createRng(seed), trees);
         const rating = Alberi.rateDifficulty(puzzle);
-        assert.ok(['easy', 'medium', 'hard'].includes(rating.level));
+        assert.ok(Alberi.LEVELS.includes(rating.level));
         assert.equal(rating.solved, true, 'solved without guessing');
         // Every deduction must be right: the trees found are the solution.
         assert.deepEqual(rating.trees, puzzle.solution);
@@ -247,12 +247,33 @@ for (const [trees, sizes] of [[1, [5, 8, 10]], [2, [8, 10]]]) {
   }
 }
 
-test('the rating spreads classic 8×8 puzzles over all three levels', () => {
-  const levels = new Set();
-  for (let seed = 1; seed <= 40; seed++) {
-    levels.add(Alberi.rateDifficulty(Alberi.generatePuzzle(8, Alberi.createRng(seed))).level);
+test('there are five difficulty levels', () => {
+  assert.deepEqual(Alberi.LEVELS, ['very-easy', 'easy', 'medium', 'hard', 'very-hard']);
+});
+
+test('the score limits of the levels follow each other without gaps', () => {
+  for (const trees of [1, 2]) {
+    let low = 0;
+    for (const level of Alberi.LEVELS) {
+      const range = Alberi.levelRange(level, trees);
+      assert.equal(range.low, low, `${level} with ${trees} tree(s) starts where the level before ends`);
+      assert.ok(range.high > range.low);
+      low = range.high;
+    }
+    assert.equal(low, Infinity, 'the hardest level has no limit');
   }
-  assert.deepEqual([...levels].sort(), ['easy', 'hard', 'medium']);
+  assert.deepEqual(Alberi.levelRange('easy', 1), { low: 5, high: 15 });
+  assert.deepEqual(Alberi.levelRange('easy', 2), { low: 20, high: 60 });
+});
+
+test('the rating spreads classic puzzles over all five levels', () => {
+  const levels = new Set();
+  for (const size of [5, 6, 7, 8, 9, 10]) {
+    for (let seed = 1; seed <= 40; seed++) {
+      levels.add(Alberi.rateDifficulty(Alberi.generatePuzzle(size, Alberi.createRng(seed))).level);
+    }
+  }
+  assert.deepEqual([...levels].sort(), [...Alberi.LEVELS].sort());
 });
 
 test('the rating reports a score and the steps per technique', () => {
@@ -262,8 +283,17 @@ test('the rating reports a score and the steps per technique', () => {
 });
 
 test('a puzzle of the wanted difficulty can be searched for', () => {
-  for (const [size, trees, level] of [[8, 1, 'easy'], [8, 1, 'medium'], [7, 1, 'hard'], [9, 2, 'hard']]) {
-    const found = Alberi.searchPuzzle(size, trees, level, Alberi.createRng(5), 400);
+  for (const [size, trees, level] of [
+    [6, 1, 'very-easy'],
+    [8, 1, 'easy'],
+    [8, 1, 'medium'],
+    [7, 1, 'hard'],
+    [8, 1, 'very-hard'],
+    [8, 2, 'very-easy'],
+    [9, 2, 'hard'],
+    [9, 2, 'very-hard'],
+  ]) {
+    const found = Alberi.searchPuzzle(size, trees, level, Alberi.createRng(5), 1000);
     assert.equal(found.matched, true, `${level} ${size}×${size} with ${trees} tree(s)`);
     assert.equal(found.rating.level, level);
     assert.deepEqual(found.rating, Alberi.rateDifficulty(found.puzzle));
