@@ -311,6 +311,72 @@ test('the search can be continued and returns the closest puzzle if none matches
   assert.ok(best.puzzle.size === 5);
 });
 
+// --- Saved boards ---
+
+function memoryStorage() {
+  const data = new Map();
+  return {
+    getItem: (key) => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => data.set(key, String(value)),
+  };
+}
+
+test('a board in progress is saved and loaded again', () => {
+  const storage = memoryStorage();
+  const cells = PUZZLE.regions.map((row) => row.map(() => 0));
+  cells[0][3] = 2;
+  cells[1][1] = 1;
+  cells[4][4] = 3;
+  Alberi.saveBoard(storage, '52Cxr1dr7Y', { cells, elapsed: 61234, undo: [[0, 3, 0], [1, 1, 0]] });
+  assert.deepEqual(Alberi.loadBoard(storage, '52Cxr1dr7Y', 5), {
+    cells,
+    elapsed: 61234,
+    undo: [[0, 3, 0], [1, 1, 0]],
+  });
+  assert.equal(Alberi.loadBoard(storage, 'other', 5), null);
+});
+
+test('a saved board is removed with null', () => {
+  const storage = memoryStorage();
+  const cells = PUZZLE.regions.map((row) => row.map(() => 1));
+  Alberi.saveBoard(storage, 'a', { cells, elapsed: 5, undo: [] });
+  Alberi.saveBoard(storage, 'a', null);
+  assert.equal(Alberi.loadBoard(storage, 'a', 5), null);
+});
+
+test('only the most recent boards are kept', () => {
+  const storage = memoryStorage();
+  const cells = PUZZLE.regions.map((row) => row.map(() => 1));
+  const realNow = Date.now;
+  try {
+    for (let i = 0; i < Alberi.MAX_SAVED_BOARDS + 5; i++) {
+      Date.now = () => 1000 + i;
+      Alberi.saveBoard(storage, `id${i}`, { cells, elapsed: i, undo: [] });
+    }
+  } finally {
+    Date.now = realNow;
+  }
+  const kept = Object.keys(JSON.parse(storage.getItem(Alberi.BOARDS_KEY)));
+  assert.equal(kept.length, Alberi.MAX_SAVED_BOARDS);
+  assert.equal(Alberi.loadBoard(storage, 'id0', 5), null, 'the oldest board is gone');
+  assert.ok(Alberi.loadBoard(storage, `id${Alberi.MAX_SAVED_BOARDS + 4}`, 5), 'the newest board is kept');
+});
+
+test('broken or unfitting saved boards are ignored', () => {
+  const storage = memoryStorage();
+  storage.setItem(Alberi.BOARDS_KEY, '{oops');
+  assert.equal(Alberi.loadBoard(storage, 'a', 5), null);
+  storage.setItem(Alberi.BOARDS_KEY, JSON.stringify({ a: { cells: '0123', elapsed: 3 } }));
+  assert.equal(Alberi.loadBoard(storage, 'a', 5), null, 'wrong size');
+  storage.setItem(Alberi.BOARDS_KEY, JSON.stringify({ a: { cells: '9'.repeat(25) } }));
+  assert.equal(Alberi.loadBoard(storage, 'a', 5), null, 'invalid cell values');
+  storage.setItem(Alberi.BOARDS_KEY, JSON.stringify({ a: { cells: '0'.repeat(25), elapsed: -4, undo: [[9, 0, 1], [1, 1, 2], 'x'] } }));
+  assert.deepEqual(Alberi.loadBoard(storage, 'a', 5).undo, [[1, 1, 2]], 'invalid undo steps are dropped');
+  assert.equal(Alberi.loadBoard(storage, 'a', 5).elapsed, 0);
+  assert.equal(Alberi.loadBoard(null, 'a', 5), null, 'no storage');
+  assert.equal(Alberi.saveBoard(null, 'a', null), false);
+});
+
 // --- Browser cache ---
 
 test('index.html loads alberi.js with the current version tag', () => {

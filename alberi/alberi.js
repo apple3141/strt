@@ -956,6 +956,87 @@
     return result;
   }
 
+  /*
+   * Boards in progress, saved in the browser so a reload keeps them:
+   * { <puzzle ID>: { cells, elapsed, undo, saved } } under BOARDS_KEY, where
+   * `cells` has one digit per cell (row by row; 0 empty, 1 dot, 2 tree,
+   * 3 tree with a question mark), `elapsed` is the time played in ms, `undo`
+   * the undo history as [row, col, value] and `saved` when it was saved.
+   * Only the MAX_SAVED_BOARDS most recent boards are kept.
+   */
+  const BOARDS_KEY = 'alberi-boards';
+  const MAX_SAVED_BOARDS = 30;
+  const MAX_UNDO_SAVED = 500;
+
+  function readBoards(storage) {
+    try {
+      const boards = JSON.parse(storage.getItem(BOARDS_KEY));
+      if (boards && typeof boards === 'object' && !Array.isArray(boards)) return boards;
+    } catch (error) {
+      // No storage, or broken data: nothing saved.
+    }
+    return {};
+  }
+
+  /**
+   * Saves the board of a puzzle ({ cells: number[][], elapsed, undo }), or
+   * removes it if `board` is null. Returns false if saving is not possible.
+   */
+  function saveBoard(storage, id, board) {
+    const boards = readBoards(storage);
+    delete boards[id];
+    if (board) {
+      boards[id] = {
+        cells: board.cells.map(function (row) {
+          return row.join('');
+        }).join(''),
+        elapsed: Math.max(0, Math.round(board.elapsed || 0)),
+        undo: (board.undo || []).slice(-MAX_UNDO_SAVED),
+        saved: Date.now(),
+      };
+      const ids = Object.keys(boards).sort(function (a, b) {
+        return boards[b].saved - boards[a].saved;
+      });
+      ids.slice(MAX_SAVED_BOARDS).forEach(function (old) {
+        delete boards[old];
+      });
+    }
+    try {
+      storage.setItem(BOARDS_KEY, JSON.stringify(boards));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /**
+   * Loads the saved board of a puzzle as { cells: number[][], elapsed, undo },
+   * or null if there is none or it does not fit the puzzle.
+   */
+  function loadBoard(storage, id, size) {
+    const saved = readBoards(storage)[id];
+    if (!saved || typeof saved.cells !== 'string' || !/^[0-3]*$/.test(saved.cells)) return null;
+    if (saved.cells.length !== size * size) return null;
+    const cells = [];
+    for (let row = 0; row < size; row++) {
+      cells.push(saved.cells.slice(row * size, (row + 1) * size).split('').map(Number));
+    }
+    const undo = Array.isArray(saved.undo)
+      ? saved.undo.filter(function (step) {
+          return (
+            Array.isArray(step) &&
+            step.length === 3 &&
+            step.every(Number.isInteger) &&
+            step[0] >= 0 && step[0] < size &&
+            step[1] >= 0 && step[1] < size &&
+            step[2] >= 0 && step[2] <= 3
+          );
+        })
+      : [];
+    const elapsed = Number.isFinite(saved.elapsed) && saved.elapsed > 0 ? saved.elapsed : 0;
+    return { cells: cells, elapsed: elapsed, undo: undo };
+  }
+
   /** Formats a duration in milliseconds as "m:ss" or "h:mm:ss". */
   function formatDuration(ms) {
     const total = Math.floor(Math.max(0, ms) / 1000);
@@ -983,6 +1064,10 @@
     searchPuzzle: searchPuzzle,
     LEVELS: LEVELS,
     levelRange: levelRange,
+    BOARDS_KEY: BOARDS_KEY,
+    MAX_SAVED_BOARDS: MAX_SAVED_BOARDS,
+    saveBoard: saveBoard,
+    loadBoard: loadBoard,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
