@@ -248,6 +248,7 @@
     <button id="new">New puzzle</button>
   </div>
   <div class="controls">
+    <button id="undo" disabled title="Undo (Ctrl+Z)">↶ Undo</button>
     <button id="reset">Reset</button>
   </div>
 
@@ -774,9 +775,22 @@
       copyEl.textContent = 'Copied ✓';
     }
 
+    // Earlier values of changed cells, newest last: { row, col, value }.
+    let undoStack = [];
+    const undoEl = document.getElementById('undo');
+
     function reset() {
       state = puzzle.regions.map(row => row.map(() => EMPTY));
+      undoStack = [];
       resetTimer();
+      render();
+    }
+
+    // Takes back the last change (not after solving: the board is locked then).
+    function undo() {
+      if (endTime !== null || undoStack.length === 0) return;
+      const { row, col, value } = undoStack.pop();
+      state[row][col] = value;
       render();
     }
 
@@ -835,6 +849,7 @@
         : `${placed.length} of ${size * (puzzle.trees || 1)} trees planted` +
           (maybes ? ` (+ ${maybes} with a question mark)` : '');
       statusEl.className = solved ? 'solved' : '';
+      undoEl.disabled = undoStack.length === 0 || endTime !== null;
     }
 
     // Changes a cell, unless the puzzle is solved (then the board is locked until reset).
@@ -843,7 +858,10 @@
       if (startTime === null) startTimer();
       const r = Number(cell.dataset.row);
       const c = Number(cell.dataset.col);
-      state[r][c] = next(state[r][c]);
+      const value = next(state[r][c]);
+      if (value === state[r][c]) return;
+      undoStack.push({ row: r, col: c, value: state[r][c] });
+      state[r][c] = value;
       render();
     }
 
@@ -900,6 +918,15 @@
     });
     document.getElementById('new').addEventListener('click', () => newPuzzle());
     document.getElementById('reset').addEventListener('click', reset);
+    undoEl.addEventListener('click', undo);
+    document.addEventListener('keydown', event => {
+      // Ctrl+Z / Cmd+Z while a puzzle is shown (but not while typing in a field).
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z' &&
+          !views.play.hidden && !event.target.closest('input, select, textarea')) {
+        event.preventDefault();
+        undo();
+      }
+    });
     sizeEl.addEventListener('change', () => {
       updateLevels();
       newPuzzle();
