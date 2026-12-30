@@ -49,6 +49,10 @@
       font-size: calc(var(--cell) * 0.6);
       cursor: pointer;
       padding: 0;
+      position: relative;
+      touch-action: manipulation;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
     }
     .cell.border-top { border-top: 3px solid var(--line); }
     .cell.border-left { border-left: 3px solid var(--line); }
@@ -60,6 +64,17 @@
       background: rgba(0, 0, 0, 0.55);
     }
     .cell.tree::after { content: "🌳"; }
+    /* Tree with a question mark: a guess to try out a variant. */
+    .cell.maybe::after { content: "🌳"; opacity: 0.45; }
+    .cell.maybe::before {
+      content: "?";
+      position: absolute;
+      top: 4%;
+      right: 10%;
+      font: bold calc(var(--cell) * 0.36) system-ui, sans-serif;
+      color: #1d5fa8;
+      text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+    }
     .cell.conflict { box-shadow: inset 0 0 0 3px #d00; }
     #difficulty { margin: 0 0 0.25rem; color: #555; }
     #difficulty .pips { letter-spacing: 0.1em; }
@@ -241,7 +256,11 @@
   <p id="timer" aria-label="Time">⏱ 0:00</p>
   <div id="board" role="grid" aria-label="Board"></div>
   <p id="status" role="status"></p>
-  <p class="help">Tap: empty → dot (no tree here) → tree → empty</p>
+  <p class="help">
+    Tap: empty → dot (no tree here) → tree → empty.<br>
+    Hold (or right-click): tree with a question mark, to try out a variant – tap it to make it a
+    real tree, hold it again to remove it.
+  </p>
 
   <section class="share">
     <h2>Share this puzzle</h2>
@@ -260,7 +279,8 @@
       '#f4b6b6', '#b6d7f4', '#c8e6b0', '#f9e2a6', '#d9c2ef',
       '#f7c9a8', '#a8e6df', '#e8b9d9', '#d6d6a5', '#c4c9f2',
     ];
-    const EMPTY = 0, MARK = 1, TREE = 2;
+    const EMPTY = 0, MARK = 1, TREE = 2, MAYBE = 3;
+    const HOLD_TIME = 450; // ms a field must be held for a tree with a question mark
 
     const boardEl = document.getElementById('board');
     const statusEl = document.getElementById('status');
@@ -760,19 +780,27 @@
       render();
     }
 
-    function trees() {
+    // Cells with one of the given values, as { row, col }.
+    function cellsWith(...values) {
       const list = [];
       state.forEach((row, r) => row.forEach((value, c) => {
-        if (value === TREE) list.push({ row: r, col: c });
+        if (values.includes(value)) list.push({ row: r, col: c });
       }));
       return list;
+    }
+
+    function trees() {
+      return cellsWith(TREE);
     }
 
     function render() {
       const size = puzzle.size;
       const placed = trees();
+      // Trees with a question mark are checked too, so a variant shows its conflicts;
+      // they only count for solving once they are real trees.
+      const maybes = cellsWith(MAYBE).length;
       const conflicts = new Set(
-        Alberi.getConflicts(puzzle, placed).map(t => t.row + ',' + t.col)
+        Alberi.getConflicts(puzzle, cellsWith(TREE, MAYBE)).map(t => t.row + ',' + t.col)
       );
       const solved = Alberi.isSolved(puzzle, placed);
       if (solved && startTime !== null && endTime === null) {
@@ -794,8 +822,9 @@
           if (c > 0 && puzzle.regions[r][c - 1] !== region) cell.classList.add('border-left');
           if (state[r][c] === MARK) cell.classList.add('mark');
           if (state[r][c] === TREE) cell.classList.add('tree');
+          if (state[r][c] === MAYBE) cell.classList.add('maybe');
           if (conflicts.has(r + ',' + c)) cell.classList.add('conflict');
-          const label = ['empty', 'no tree', 'tree'][state[r][c]];
+          const label = ['empty', 'no tree', 'tree', 'tree with a question mark'][state[r][c]];
           cell.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ${label}`);
           boardEl.appendChild(cell);
         }
@@ -803,19 +832,71 @@
 
       statusEl.textContent = solved
         ? `Solved in ${Alberi.formatDuration(elapsed())}! 🎉`
-        : `${placed.length} of ${size * (puzzle.trees || 1)} trees planted`;
+        : `${placed.length} of ${size * (puzzle.trees || 1)} trees planted` +
+          (maybes ? ` (+ ${maybes} with a question mark)` : '');
       statusEl.className = solved ? 'solved' : '';
     }
 
-    boardEl.addEventListener('click', event => {
-      const cell = event.target.closest('.cell');
-      if (!cell) return;
-      if (endTime !== null) return; // solved: the board is locked until reset
+    // Changes a cell, unless the puzzle is solved (then the board is locked until reset).
+    function changeCell(cell, next) {
+      if (endTime !== null) return;
       if (startTime === null) startTimer();
       const r = Number(cell.dataset.row);
       const c = Number(cell.dataset.col);
-      state[r][c] = (state[r][c] + 1) % 3;
+      state[r][c] = next(state[r][c]);
       render();
+    }
+
+    // Tap: empty → dot → tree → empty; a tree with a question mark becomes a real tree.
+    const tap = value => (value === MAYBE ? TREE : (value + 1) % 3);
+    // Hold: tree with a question mark, or away with it again.
+    const hold = value => (value === MAYBE ? EMPTY : MAYBE);
+
+    let holdTimer = null;
+    let holdStart = null;
+    let ignoreClickUntil = 0; // the click that ends a hold must not count as a tap
+    let lastPointer = 'mouse';
+
+    function cancelHold() {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      holdStart = null;
+    }
+
+    boardEl.addEventListener('pointerdown', event => {
+      lastPointer = event.pointerType;
+      const cell = event.target.closest('.cell');
+      cancelHold();
+      ignoreClickUntil = 0;
+      if (!cell || event.button !== 0) return;
+      holdStart = { x: event.clientX, y: event.clientY };
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        ignoreClickUntil = Date.now() + 800;
+        if (navigator.vibrate) navigator.vibrate(15);
+        changeCell(cell, hold);
+      }, HOLD_TIME);
+    });
+    boardEl.addEventListener('pointermove', event => {
+      // Moving the finger (e.g. scrolling) is not a hold.
+      if (holdStart && Math.hypot(event.clientX - holdStart.x, event.clientY - holdStart.y) > 10) cancelHold();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
+      boardEl.addEventListener(type, cancelHold);
+    }
+    boardEl.addEventListener('click', event => {
+      if (Date.now() < ignoreClickUntil) {
+        ignoreClickUntil = 0;
+        return;
+      }
+      const cell = event.target.closest('.cell');
+      if (cell) changeCell(cell, tap);
+    });
+    boardEl.addEventListener('contextmenu', event => {
+      event.preventDefault(); // no menu on a long press or right-click
+      const cell = event.target.closest('.cell');
+      // On touch screens the hold timer does the work; with a mouse, right-click does.
+      if (cell && lastPointer === 'mouse') changeCell(cell, hold);
     });
     document.getElementById('new').addEventListener('click', () => newPuzzle());
     document.getElementById('reset').addEventListener('click', reset);
