@@ -90,6 +90,78 @@
       font: 0.9rem ui-monospace, monospace;
       padding: 0.4rem;
     }
+    [hidden] { display: none !important; }
+    .modes {
+      display: inline-flex;
+      margin: 0.5rem 0;
+      border: 1px solid #bbb;
+      border-radius: 0.5rem;
+      overflow: hidden;
+    }
+    .modes button {
+      border: 0;
+      background: #f3f3f3;
+      padding: 0.5rem 1.2rem;
+    }
+    .modes button[aria-pressed="true"] { background: #2f6b3a; color: #fff; }
+    #overall { font-size: 1.1rem; margin: 0.75rem 0; }
+    .level-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+      gap: 0.6rem;
+      text-align: left;
+    }
+    .level-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      padding: 0.6rem 0.75rem;
+      border: 1px solid #ccc;
+      border-radius: 0.5rem;
+      background: #fafafa;
+      text-align: left;
+      line-height: 1.3;
+    }
+    .level-card strong { font-size: 1.05rem; }
+    .level-card .info { color: #666; font-size: 0.85rem; }
+    .level-card.extended { background: #f1f7ee; }
+    .level-card:disabled { cursor: not-allowed; opacity: 0.55; }
+    .progress {
+      height: 0.35rem;
+      border-radius: 0.2rem;
+      background: #ddd;
+      overflow: hidden;
+    }
+    .progress span { display: block; height: 100%; background: #2f6b3a; }
+    .level-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+    .level-head a, .level-bar a { color: #555; }
+    .puzzle-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.5rem;
+      max-width: 22rem;
+      margin: 1rem auto;
+    }
+    .puzzle-grid button {
+      aspect-ratio: 1;
+      font-size: 1.1rem;
+      border: 1px solid #bbb;
+      border-radius: 0.4rem;
+      background: #fafafa;
+      line-height: 1.1;
+    }
+    .puzzle-grid button.solved { background: #d8efd8; border-color: #1a7f37; }
+    .puzzle-grid small { display: block; font-size: 0.7rem; color: #555; }
+    .level-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin: 0.75rem 0;
+    }
+    #level-result { color: #1a7f37; font-weight: bold; }
+    #level-result:empty { display: none; }
   </style>
 </head>
 <body>
@@ -100,7 +172,40 @@
     coloured region. Trees must not touch – not even diagonally.
   </p>
 
-  <div class="controls">
+  <nav class="modes" aria-label="Mode">
+    <button id="mode-levels" aria-pressed="false">🏆 Levels</button>
+    <button id="mode-free" aria-pressed="false">🎲 Free play</button>
+  </nav>
+
+  <section id="levels-view" hidden>
+    <p id="overall"></p>
+    <div class="level-grid" id="level-grid"></div>
+    <p class="help">
+      Solve 8 puzzles of a level to open the next one. Medals per level: 🥉 bronze for 5 solved
+      puzzles, 🥈 silver for 8, 🥇 gold for all 10. Your overall medal is the lowest medal over all
+      levels. Your progress is saved in this browser.
+    </p>
+  </section>
+
+  <section id="level-view" hidden>
+    <div class="level-head">
+      <a href="?levels" id="to-levels">← All levels</a>
+      <span id="level-medal"></span>
+    </div>
+    <h2 id="level-title"></h2>
+    <p class="help" id="level-info"></p>
+    <div class="puzzle-grid" id="puzzle-grid"></div>
+  </section>
+
+  <section id="play-view" hidden>
+  <div class="level-bar" id="level-bar" hidden>
+    <a href="?level=1" id="to-level">← Level 1</a>
+    <strong id="level-position"></strong>
+    <button id="next-puzzle" hidden>Next puzzle →</button>
+  </div>
+  <p id="level-result" role="status"></p>
+
+  <div class="controls" id="free-controls">
     <label>
       Variant
       <select id="variant">
@@ -122,6 +227,8 @@
       </select>
     </label>
     <button id="new">New puzzle</button>
+  </div>
+  <div class="controls">
     <button id="reset">Reset</button>
   </div>
 
@@ -139,8 +246,10 @@
       <button id="copy">Copy link</button>
     </div>
   </section>
+  </section>
 
   <script src="alberi.js?v=8b53688ba1"></script>
+  <script src="levels.js?v=ab5874eee7"></script>
   <script>
     const COLORS = [
       '#f4b6b6', '#b6d7f4', '#c8e6b0', '#f9e2a6', '#d9c2ef',
@@ -200,13 +309,15 @@
      * The search runs in small parts, so the page stays responsive.
      */
     async function newPuzzle(addToHistory = true) {
-      const current = ++request;
+      const thisRequest = ++request;
+      showView('play', null);
       messageEl.textContent = '';
       const size = Number(sizeEl.value);
       const trees = selectedTrees();
       const level = levelEl.value;
       if (level === 'any') {
-        showPuzzle(Alberi.puzzleToId(Alberi.generatePuzzle(size, undefined, trees)), addToHistory);
+        lastFreeId = Alberi.puzzleToId(Alberi.generatePuzzle(size, undefined, trees));
+        showPuzzle(lastFreeId, addToHistory);
         return;
       }
       difficultyEl.className = '';
@@ -215,13 +326,14 @@
       let best = null;
       while (!(best && best.matched) && Date.now() < deadline) {
         await pause();
-        if (current !== request) return; // a newer request took over
+        if (thisRequest !== request) return; // a newer request took over
         const partEnd = Date.now() + 50;
         do {
           best = Alberi.searchPuzzle(size, trees, level, Math.random, 1, best);
         } while (!best.matched && Date.now() < partEnd);
       }
       const id = Alberi.puzzleToId(best.puzzle);
+      lastFreeId = id;
       ratings.set(id, best.rating.level);
       showPuzzle(id, addToHistory);
       if (!best.matched) {
@@ -307,7 +419,7 @@
       return last && last !== 'index.html' ? last : null;
     }
 
-    function showPuzzle(id, addToHistory) {
+    function showPuzzle(id, addToHistory, url = gameBase + id) {
       puzzle = Alberi.puzzleFromId(id);
       puzzleId = id;
       const trees = puzzle.trees || 1;
@@ -316,23 +428,264 @@
       rulesCountEl.textContent = trees === 2 ? 'two trees' : 'one tree';
       shareEl.value = location.origin + gameBase + id;
       copyEl.textContent = 'Copy link';
-      const url = gameBase + id;
       if (addToHistory) history.pushState(null, '', url);
       else history.replaceState(null, '', url);
       reset();
       showDifficulty();
     }
 
-    async function loadFromLocation() {
-      const id = idFromLocation();
+    // --- Levels and progress ---
+
+    const Levels = AlberiLevels;
+    const MEDAL_TEXT = {
+      gold: '🥇 Gold', silver: '🥈 Silver', bronze: '🥉 Bronze', none: 'No medal yet',
+    };
+    const PROGRESS_KEY = 'alberi-progress';
+
+    // Solved level puzzles, saved in this browser: { solved: { <ID>: <best time in ms> } }.
+    function loadProgress() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY));
+        if (saved && typeof saved.solved === 'object') return saved;
+      } catch (error) {
+        // No or broken saved progress: start from scratch.
+      }
+      return { solved: {} };
+    }
+
+    let progress = loadProgress();
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+      } catch (error) {
+        // Storage unavailable (e.g. private mode): progress lasts until the page is closed.
+      }
+    }
+
+    function solvedSet() {
+      return new Set(Object.keys(progress.solved));
+    }
+
+    // Address of this page: keeps "index.html" if the page was opened with it (e.g. in previews).
+    const pagePath = /\/index\.html$/.test(location.pathname) ? location.pathname : gameBase;
+
+    function levelUrl(level, position) {
+      return pagePath + `?level=${level + 1}` + (position === undefined ? '' : `&puzzle=${position + 1}`);
+    }
+
+    const views = {
+      levels: document.getElementById('levels-view'),
+      level: document.getElementById('level-view'),
+      play: document.getElementById('play-view'),
+    };
+    const modeLevelsEl = document.getElementById('mode-levels');
+    const modeFreeEl = document.getElementById('mode-free');
+    const freeControlsEl = document.getElementById('free-controls');
+    const levelBarEl = document.getElementById('level-bar');
+    const levelResultEl = document.getElementById('level-result');
+    const nextPuzzleEl = document.getElementById('next-puzzle');
+
+    // The level puzzle being played ({ level, puzzle }, both from 0), or null in free play.
+    let current = null;
+    let lastFreeId = null;
+
+    function showView(name, levelPuzzle) {
+      Object.entries(views).forEach(([key, el]) => { el.hidden = key !== name; });
+      current = name === 'play' ? levelPuzzle : null;
+      const inLevels = name !== 'play' || levelPuzzle !== null;
+      modeLevelsEl.setAttribute('aria-pressed', String(inLevels));
+      modeFreeEl.setAttribute('aria-pressed', String(!inLevels));
+      freeControlsEl.hidden = inLevels;
+      levelBarEl.hidden = !inLevels;
+      levelResultEl.textContent = '';
+      nextPuzzleEl.hidden = true;
+    }
+
+    function go(url) {
+      history.pushState(null, '', url);
+      route();
+    }
+
+    function levelName(index) {
+      const level = Levels.LEVELS[index];
+      const variant = level.trees === 2 ? 'Extended' : 'Standard';
+      return `${level.size} × ${level.size} · ${variant}`;
+    }
+
+    function showLevels(message) {
       request++; // stops a running search
+      showView('levels', null);
+      const solved = solvedSet();
+      const overall = Levels.overallMedal(solved);
+      document.getElementById('overall').textContent = overall === 'none'
+        ? 'Overall medal: none yet – earn at least bronze in every level.'
+        : `Overall medal: ${MEDAL_TEXT[overall]}`;
+      const grid = document.getElementById('level-grid');
+      grid.replaceChildren();
+      Levels.LEVELS.forEach((level, index) => {
+        const count = Levels.solvedCount(index, solved);
+        const unlocked = Levels.isUnlocked(index, solved);
+        const medal = Levels.levelMedal(index, solved);
+        const card = document.createElement('button');
+        card.className = 'level-card' + (level.trees === 2 ? ' extended' : '');
+        card.disabled = !unlocked;
+        card.innerHTML = `
+          <strong>${unlocked ? '' : '🔒 '}Level ${index + 1}</strong>
+          <span class="info">${levelName(index)}</span>
+          <span class="progress"><span style="width:${count * 10}%"></span></span>
+          <span class="info">${unlocked
+            ? `${count} / ${level.puzzles.length} solved${medal === 'none' ? '' : ' · ' + MEDAL_TEXT[medal]}`
+            : `Solve ${Levels.UNLOCK_COUNT} in level ${index}`}</span>`;
+        card.addEventListener('click', () => go(levelUrl(index)));
+        grid.appendChild(card);
+      });
+      if (message) {
+        document.getElementById('overall').textContent = message;
+      }
+    }
+
+    function showLevel(index) {
+      request++;
+      showView('level', null);
+      const solved = solvedSet();
+      const level = Levels.LEVELS[index];
+      const count = Levels.solvedCount(index, solved);
+      document.getElementById('level-title').textContent = `Level ${index + 1}: ${levelName(index)}`;
+      const medal = Levels.levelMedal(index, solved);
+      document.getElementById('level-medal').textContent = medal === 'none' ? '' : MEDAL_TEXT[medal];
+      const next = index + 1 < Levels.LEVELS.length
+        ? (Levels.isUnlocked(index + 1, solved)
+          ? ` Level ${index + 2} is open.`
+          : ` Solve ${Math.max(0, Levels.UNLOCK_COUNT - count)} more to open level ${index + 2}.`)
+        : '';
+      document.getElementById('level-info').textContent =
+        `${count} of ${level.puzzles.length} solved.${next} The puzzles get harder from 1 to 10.`;
+      const grid = document.getElementById('puzzle-grid');
+      grid.replaceChildren();
+      level.puzzles.forEach((id, position) => {
+        const button = document.createElement('button');
+        const best = progress.solved[id];
+        button.className = best === undefined ? '' : 'solved';
+        button.innerHTML = `${position + 1}${best === undefined ? '' : `<small>✓ ${Alberi.formatDuration(best)}</small>`}`;
+        button.setAttribute('aria-label', `Puzzle ${position + 1}${best === undefined ? '' : ', solved'}`);
+        button.addEventListener('click', () => go(levelUrl(index, position)));
+        grid.appendChild(button);
+      });
+    }
+
+    function playLevelPuzzle(index, position) {
+      request++;
+      const level = Levels.LEVELS[index];
+      const id = level.puzzles[position];
+      showView('play', { level: index, puzzle: position });
       messageEl.textContent = '';
-      if (id && Alberi.puzzleFromId(id)) {
-        showPuzzle(id, false);
+      showPuzzle(id, false, levelUrl(index, position));
+      const toLevel = document.getElementById('to-level');
+      toLevel.textContent = `← Level ${index + 1}`;
+      toLevel.href = levelUrl(index);
+      const best = progress.solved[id];
+      document.getElementById('level-position').textContent =
+        `Puzzle ${position + 1} of ${level.puzzles.length}` +
+        (best === undefined ? '' : ` · ✓ best ${Alberi.formatDuration(best)}`);
+    }
+
+    // The next puzzle to play after `position`: the next unsolved one in the
+    // level, else the first unsolved one of the next level (if it is open).
+    function nextLevelPuzzle(index, position) {
+      const solved = solvedSet();
+      const puzzles = Levels.LEVELS[index].puzzles;
+      for (let step = 1; step < puzzles.length; step++) {
+        const p = (position + step) % puzzles.length;
+        if (!solved.has(puzzles[p])) return { level: index, puzzle: p };
+      }
+      if (index + 1 < Levels.LEVELS.length && Levels.isUnlocked(index + 1, solved)) {
+        const p = Levels.LEVELS[index + 1].puzzles.findIndex(id => !solved.has(id));
+        if (p !== -1) return { level: index + 1, puzzle: p };
+      }
+      return null;
+    }
+
+    // Called once when a puzzle is solved: saves level progress and reports medals.
+    function recordSolved(time) {
+      const found = Levels.findPuzzle(puzzleId);
+      if (!found) return;
+      const before = solvedSet();
+      if (!Levels.isUnlocked(found.level, before)) return; // locked levels do not count
+      const previous = progress.solved[puzzleId];
+      progress.solved[puzzleId] = previous === undefined ? time : Math.min(previous, time);
+      saveProgress();
+      if (!current) return;
+
+      const after = solvedSet();
+      const index = found.level;
+      const notes = [];
+      const medalBefore = Levels.levelMedal(index, before);
+      const medalAfter = Levels.levelMedal(index, after);
+      if (medalAfter !== medalBefore) notes.push(`Level ${index + 1}: ${MEDAL_TEXT[medalAfter]}!`);
+      if (index + 1 < Levels.LEVELS.length &&
+          !Levels.isUnlocked(index + 1, before) && Levels.isUnlocked(index + 1, after)) {
+        notes.push(`Level ${index + 2} is now open.`);
+      }
+      const overallBefore = Levels.overallMedal(before);
+      const overallAfter = Levels.overallMedal(after);
+      if (overallAfter !== overallBefore) notes.push(`Overall medal: ${MEDAL_TEXT[overallAfter]}! 🎉`);
+      levelResultEl.textContent =
+        `${Levels.solvedCount(index, after)} of 10 solved in level ${index + 1}. ` + notes.join(' ');
+
+      const next = nextLevelPuzzle(index, found.puzzle);
+      nextPuzzleEl.hidden = !next;
+      nextPuzzleEl.onclick = next ? () => go(levelUrl(next.level, next.puzzle)) : null;
+    }
+
+    function showFreePlay() {
+      if (lastFreeId) {
+        showView('play', null);
+        messageEl.textContent = '';
+        showPuzzle(lastFreeId, true);
+      } else {
+        newPuzzle();
+      }
+    }
+
+    // Shows what the address asks for:
+    //   …/alberi/<ID> or ?id=<ID>   a puzzle in free play
+    //   ?level=<n>&puzzle=<m>        puzzle m of level n
+    //   ?level=<n>                   the puzzles of level n
+    //   otherwise                    the level overview
+    function route() {
+      const params = new URLSearchParams(location.search);
+      const id = idFromLocation();
+      if (id) {
+        request++;
+        if (Alberi.puzzleFromId(id)) {
+          showView('play', null);
+          messageEl.textContent = '';
+          showPuzzle(id, false);
+          lastFreeId = id;
+          return;
+        }
+        newPuzzle(false).then(() => {
+          messageEl.textContent = 'This puzzle link is invalid. Here is a new puzzle.';
+        });
         return;
       }
-      await newPuzzle(false);
-      if (id) messageEl.textContent = 'This puzzle link is invalid. Here is a new puzzle.';
+      const level = Number(params.get('level')) - 1;
+      if (Number.isInteger(level) && level >= 0 && level < Levels.LEVELS.length) {
+        if (!Levels.isUnlocked(level, solvedSet())) {
+          history.replaceState(null, '', pagePath);
+          showLevels(`Level ${level + 1} is still locked.`);
+          return;
+        }
+        const position = Number(params.get('puzzle')) - 1;
+        if (Number.isInteger(position) && position >= 0 && position < Levels.LEVELS[level].puzzles.length) {
+          playLevelPuzzle(level, position);
+        } else {
+          showLevel(level);
+        }
+        return;
+      }
+      showLevels();
     }
 
     async function copyLink() {
@@ -367,7 +720,10 @@
         Alberi.getConflicts(puzzle, placed).map(t => t.row + ',' + t.col)
       );
       const solved = Alberi.isSolved(puzzle, placed);
-      if (solved && startTime !== null && endTime === null) stopTimer();
+      if (solved && startTime !== null && endTime === null) {
+        stopTimer();
+        recordSolved(endTime - startTime);
+      }
 
       boardEl.style.gridTemplateColumns = `repeat(${size}, var(--cell))`;
       boardEl.replaceChildren();
@@ -419,10 +775,19 @@
     });
     copyEl.addEventListener('click', copyLink);
     shareEl.addEventListener('focus', () => shareEl.select());
-    window.addEventListener('popstate', loadFromLocation);
+    window.addEventListener('popstate', route);
+    modeLevelsEl.addEventListener('click', () => go(pagePath));
+    modeFreeEl.addEventListener('click', showFreePlay);
+    for (const link of [document.getElementById('to-levels'), document.getElementById('to-level')]) {
+      link.addEventListener('click', event => {
+        event.preventDefault();
+        go(link.id === 'to-levels' ? pagePath : link.href);
+      });
+    }
 
     fillSizes(1, VARIANTS[1].defaultSize);
-    loadFromLocation();
+    document.getElementById('to-levels').href = pagePath;
+    route();
   </script>
 </body>
 </html>

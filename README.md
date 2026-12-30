@@ -31,6 +31,19 @@ and rates puzzles (`Alberi.searchPuzzle`, in small parts so the page stays respo
 after 10 seconds it takes the closest one. Small boards (5×5, and 8×8 with two trees) practically never
 give hard puzzles, so "Hard" is not offered there.
 
+**Levels** (the page opens with them; **Free play** is the generator described above): 10 levels with
+10 fixed puzzles each, getting harder within a level. Levels 1–5 are standard, 6–10 extended. Level 1
+is open; solving 8 puzzles of a level opens the next one. Medals per level: bronze for 5 solved puzzles,
+silver for 8, gold for 10. The overall medal is the lowest medal over all levels (bronze when every level
+has at least bronze, and so on). Progress and best times are saved in the browser (`localStorage`).
+Level puzzles are opened with `?level=<n>&puzzle=<m>`.
+
+- `alberi/levels.js` – the level puzzles (as IDs) and the rules for unlocking and medals
+- `alberi/tools/generate-levels.js` – generates the level puzzles with fixed seeds and writes them into
+  `levels.js` (`node alberi/tools/generate-levels.js`); sizes and difficulties per level are set there
+
+`levels.js` is also loaded with a version tag (`levels.js?v=<tag>`), which a test checks.
+
 - `alberi/index.html` – board and controls
 - `alberi/alberi.js` – game logic: checks the rules, solves puzzles and generates new puzzles with exactly one solution
 - `alberi/tests/` – unit tests for the game logic
