@@ -19,6 +19,7 @@ Two trees must not touch, not even diagonally.
 Controls: tapping a field cycles through empty → dot (no tree here) → tree. Holding a field (or
 right-clicking it) places a tree with a question mark to try out a variant: it is checked for conflicts
 like a tree but does not count for solving. Tapping it makes it a real tree, holding it again removes it.
+**↶ Undo** (or Ctrl+Z / Cmd+Z) takes back the last changes one by one, until the puzzle is solved or reset.
 
 There are two variants: **Standard** (one tree, 5×5 to 10×10) and **Extended** (two trees in every
 row, column and region, 8×8 to 10×10 – smaller boards have no solution with two trees).
