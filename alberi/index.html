@@ -272,7 +272,7 @@
   </section>
   </section>
 
-  <script src="alberi.js?v=a21c64a881"></script>
+  <script src="alberi.js?v=e511b3cff3"></script>
   <script src="levels.js?v=16dc67a6c7"></script>
   <script src="celebrate.js?v=df2a976daa"></script>
   <script>
@@ -432,13 +432,16 @@
     let puzzleId;
     let state;
 
-    // Timer: starts with the first mark placed, stops when solved.
+    // Timer: starts with the first mark placed, stops when solved. A saved
+    // board brings its time along (`carried`); the timer then goes on from there
+    // with the next change.
     let startTime = null;
     let endTime = null;
     let ticker = null;
+    let carried = 0;
 
     function elapsed() {
-      if (startTime === null) return 0;
+      if (startTime === null) return carried;
       return (endTime ?? Date.now()) - startTime;
     }
 
@@ -448,7 +451,8 @@
     }
 
     function startTimer() {
-      startTime = Date.now();
+      startTime = Date.now() - carried;
+      carried = 0;
       endTime = null;
       ticker = setInterval(updateTimer, 250);
     }
@@ -465,6 +469,7 @@
       ticker = null;
       startTime = null;
       endTime = null;
+      carried = 0;
       updateTimer();
     }
 
@@ -478,6 +483,7 @@
     }
 
     function showPuzzle(id, addToHistory, url = gameBase + id) {
+      saveBoard(); // keeps the time of the puzzle being left
       puzzle = Alberi.puzzleFromId(id);
       puzzleId = id;
       const trees = puzzle.trees || 1;
@@ -488,7 +494,7 @@
       copyEl.textContent = 'Copy link';
       if (addToHistory) history.pushState(null, '', url);
       else history.replaceState(null, '', url);
-      reset();
+      if (!restoreBoard()) reset();
       showDifficulty();
     }
 
@@ -786,9 +792,36 @@
       render();
     }
 
+    // The board in progress is saved in the browser (Alberi.saveBoard), so a
+    // reload or coming back later keeps it. Empty and solved boards are not kept.
+    function saveBoard() {
+      if (!puzzle || !state) return;
+      const empty = state.every(row => row.every(value => value === EMPTY));
+      const keep = !empty && endTime === null;
+      Alberi.saveBoard(storage(), puzzleId, keep ? {
+        cells: state,
+        elapsed: elapsed(),
+        undo: undoStack.map(step => [step.row, step.col, step.value]),
+      } : null);
+    }
+
+    // Shows the saved board of the current puzzle; returns false if there is none.
+    function restoreBoard() {
+      const saved = Alberi.loadBoard(storage(), puzzleId, puzzle.size);
+      if (!saved) return false;
+      state = saved.cells;
+      undoStack = saved.undo.map(([row, col, value]) => ({ row, col, value }));
+      resetTimer();
+      carried = saved.elapsed;
+      updateTimer();
+      render();
+      return true;
+    }
+
     // Takes back the last change (not after solving: the board is locked then).
     function undo() {
       if (endTime !== null || undoStack.length === 0) return;
+      if (startTime === null) startTimer(); // e.g. right after a reload
       const { row, col, value } = undoStack.pop();
       state[row][col] = value;
       render();
@@ -850,6 +883,7 @@
           (maybes ? ` (+ ${maybes} with a question mark)` : '');
       statusEl.className = solved ? 'solved' : '';
       undoEl.disabled = undoStack.length === 0 || endTime !== null;
+      saveBoard();
     }
 
     // Changes a cell, unless the puzzle is solved (then the board is locked until reset).
@@ -919,6 +953,11 @@
     document.getElementById('new').addEventListener('click', () => newPuzzle());
     document.getElementById('reset').addEventListener('click', reset);
     undoEl.addEventListener('click', undo);
+    // Keep the time played when the page is closed or hidden.
+    window.addEventListener('pagehide', saveBoard);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveBoard();
+    });
     document.addEventListener('keydown', event => {
       // Ctrl+Z / Cmd+Z while a puzzle is shown (but not while typing in a field).
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z' &&
