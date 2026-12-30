@@ -223,6 +223,64 @@ test('invalid two-tree IDs are rejected', () => {
   }
 });
 
+// --- Difficulty rating ---
+
+test('the sample puzzle is rated easy and solved by logic', () => {
+  const rating = Alberi.rateDifficulty(PUZZLE);
+  assert.equal(rating.level, 'easy');
+  assert.equal(rating.solved, true);
+  assert.deepEqual(rating.trees, SOLUTION);
+});
+
+for (const [trees, sizes] of [[1, [5, 8, 10]], [2, [8, 10]]]) {
+  for (const size of sizes) {
+    test(`the rating solves ${trees}-tree ${size}×${size} puzzles correctly`, () => {
+      for (let seed = 1; seed <= 4; seed++) {
+        const puzzle = Alberi.generatePuzzle(size, Alberi.createRng(seed), trees);
+        const rating = Alberi.rateDifficulty(puzzle);
+        assert.ok(['easy', 'medium', 'hard'].includes(rating.level));
+        assert.equal(rating.solved, true, 'solved without guessing');
+        // Every deduction must be right: the trees found are the solution.
+        assert.deepEqual(rating.trees, puzzle.solution);
+      }
+    });
+  }
+}
+
+test('the rating spreads classic 8×8 puzzles over all three levels', () => {
+  const levels = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    levels.add(Alberi.rateDifficulty(Alberi.generatePuzzle(8, Alberi.createRng(seed))).level);
+  }
+  assert.deepEqual([...levels].sort(), ['easy', 'hard', 'medium']);
+});
+
+test('the rating reports a score and the steps per technique', () => {
+  const rating = Alberi.rateDifficulty(Alberi.generatePuzzle(10, Alberi.createRng(3), 2));
+  assert.ok(rating.score > 0);
+  assert.ok(Object.values(rating.steps).every((n) => Number.isInteger(n) && n >= 0));
+});
+
+test('a puzzle of the wanted difficulty can be searched for', () => {
+  for (const [size, trees, level] of [[8, 1, 'easy'], [8, 1, 'medium'], [7, 1, 'hard'], [9, 2, 'hard']]) {
+    const found = Alberi.searchPuzzle(size, trees, level, Alberi.createRng(5), 400);
+    assert.equal(found.matched, true, `${level} ${size}×${size} with ${trees} tree(s)`);
+    assert.equal(found.rating.level, level);
+    assert.deepEqual(found.rating, Alberi.rateDifficulty(found.puzzle));
+    assert.equal(Alberi.countSolutions(found.puzzle, 2), 1);
+  }
+});
+
+test('the search can be continued and returns the closest puzzle if none matches', () => {
+  const rng = Alberi.createRng(9);
+  let best = null;
+  for (let part = 0; part < 3; part++) best = Alberi.searchPuzzle(5, 1, 'hard', rng, 5, best);
+  // 5×5 puzzles are practically never hard: the hardest one found is returned.
+  assert.equal(best.matched, false);
+  assert.notEqual(best.rating.level, 'hard');
+  assert.ok(best.puzzle.size === 5);
+});
+
 // --- Browser cache ---
 
 test('index.html loads alberi.js with the current version tag', () => {

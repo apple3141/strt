@@ -19,6 +19,18 @@ Two trees must not touch, not even diagonally.
 There are two variants: **Standard** (one tree, 5×5 to 10×10) and **Extended** (two trees in every
 row, column and region, 8×8 to 10×10 – smaller boards have no solution with two trees).
 
+Every puzzle shows its difficulty (easy, medium or hard, `Alberi.rateDifficulty`). The puzzle is solved
+step by step like a person would, always with the simplest technique that still makes progress: basic
+steps (neighbours of a tree, full rows, last free cells), "a tree here leaves no room", "n regions lie in
+n rows/columns" and, as the last resort, trying out a cell and following it to a contradiction. Every
+step adds the weight of its technique to a score; below 15 is easy, below 40 medium, otherwise hard
+(for the two-tree variant four times these limits).
+
+When creating a new puzzle, a difficulty can be chosen (Any, Easy, Medium, Hard). The page then generates
+and rates puzzles (`Alberi.searchPuzzle`, in small parts so the page stays responsive) until one matches;
+after 10 seconds it takes the closest one. Small boards (5×5, and 8×8 with two trees) practically never
+give hard puzzles, so "Hard" is not offered there.
+
 - `alberi/index.html` – board and controls
 - `alberi/alberi.js` – game logic: checks the rules, solves puzzles and generates new puzzles with exactly one solution
 - `alberi/tests/` – unit tests for the game logic

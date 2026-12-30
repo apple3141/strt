@@ -542,6 +542,403 @@
     return puzzle;
   }
 
+  /*
+   * Difficulty rating.
+   *
+   * The puzzle is solved step by step the way a person would, always with the
+   * simplest technique that still makes progress (see TECHNIQUES). Every step
+   * adds the weight of its technique to a score; basic steps (neighbours of a
+   * tree, full rows, the last free cells) are free. The score gives the level:
+   * below 15 easy, below 40 medium, otherwise hard. For the two-tree variant
+   * the limits are four times as high, so its puzzles are rated against each
+   * other as well.
+   */
+  const UNKNOWN = 0;
+  const EMPTY = 1;
+  const TREE = 2;
+  const LEVEL_LIMITS = [15, 40]; // score limits for easy and medium (one-tree variant)
+
+  function createGrid(puzzle) {
+    const size = puzzle.size;
+    const k = treesPer(puzzle);
+    const rows = [];
+    const cols = [];
+    const regions = Array.from({ length: size }, function () {
+      return [];
+    });
+    for (let i = 0; i < size; i++) {
+      rows.push([]);
+      cols.push([]);
+    }
+    const unitsOf = [];
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        const cell = row * size + col;
+        rows[row].push(cell);
+        cols[col].push(cell);
+        regions[puzzle.regions[row][col]].push(cell);
+      }
+    }
+    const units = rows.concat(cols, regions);
+    for (let cell = 0; cell < size * size; cell++) unitsOf.push([]);
+    units.forEach(function (unit, u) {
+      unit.forEach(function (cell) {
+        unitsOf[cell].push(u);
+      });
+    });
+    const neighbours = [];
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        const list = [];
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const r = row + dr;
+            const c = col + dc;
+            if ((dr || dc) && r >= 0 && r < size && c >= 0 && c < size) list.push(r * size + c);
+          }
+        }
+        neighbours.push(list);
+      }
+    }
+    return {
+      size: size,
+      k: k,
+      rows: rows,
+      cols: cols,
+      regions: regions,
+      units: units,
+      unitsOf: unitsOf,
+      neighbours: neighbours,
+    };
+  }
+
+  /**
+   * True if `needed` (at most 2) more trees fit on the free cells of a unit
+   * without touching each other.
+   */
+  function unitHasRoom(grid, cells, unit, needed) {
+    const free = grid.units[unit].filter(function (cell) {
+      return cells[cell] === UNKNOWN;
+    });
+    if (needed <= 0) return true;
+    if (needed === 1) return free.length > 0;
+    const size = grid.size;
+    for (let i = 0; i < free.length; i++) {
+      for (let j = i + 1; j < free.length; j++) {
+        const a = free[i];
+        const b = free[j];
+        if (
+          Math.abs(Math.floor(a / size) - Math.floor(b / size)) > 1 ||
+          Math.abs((a % size) - (b % size)) > 1
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function unitStatus(grid, cells, unit) {
+    let trees = 0;
+    let free = 0;
+    for (const cell of grid.units[unit]) {
+      if (cells[cell] === TREE) trees++;
+      else if (cells[cell] === UNKNOWN) free++;
+    }
+    return { trees: trees, free: free, needed: grid.k - trees };
+  }
+
+  /** True if the cells clearly cannot be completed (a unit too full or without room). */
+  function contradiction(grid, cells) {
+    for (let u = 0; u < grid.units.length; u++) {
+      const status = unitStatus(grid, cells, u);
+      if (status.needed < 0) return true;
+      if (!unitHasRoom(grid, cells, u, status.needed)) return true;
+    }
+    for (let cell = 0; cell < cells.length; cell++) {
+      if (cells[cell] !== TREE) continue;
+      for (const n of grid.neighbours[cell]) if (cells[n] === TREE) return true;
+    }
+    return false;
+  }
+
+  /** Basic techniques. Returns the list of [cell, value] they set, or null if none applies. */
+  function basicStep(grid, cells) {
+    for (let cell = 0; cell < cells.length; cell++) {
+      if (cells[cell] !== TREE) continue;
+      const marks = grid.neighbours[cell].filter(function (n) {
+        return cells[n] === UNKNOWN;
+      });
+      if (marks.length) return marks.map(function (n) {
+        return [n, EMPTY];
+      });
+    }
+    for (let u = 0; u < grid.units.length; u++) {
+      const status = unitStatus(grid, cells, u);
+      if (status.free === 0) continue;
+      const free = grid.units[u].filter(function (cell) {
+        return cells[cell] === UNKNOWN;
+      });
+      if (status.needed === 0) return free.map(function (cell) {
+        return [cell, EMPTY];
+      });
+      if (status.needed === status.free) return free.map(function (cell) {
+        return [cell, TREE];
+      });
+    }
+    return null;
+  }
+
+  function apply(cells, changes) {
+    changes.forEach(function (change) {
+      cells[change[0]] = change[1];
+    });
+  }
+
+  /** A tree on this cell would leave some unit without enough room. */
+  function placementBreaksUnit(grid, cells, cell) {
+    const trial = cells.slice();
+    trial[cell] = TREE;
+    for (const n of grid.neighbours[cell]) if (trial[n] === UNKNOWN) trial[n] = EMPTY;
+    for (const u of grid.unitsOf[cell]) {
+      if (unitStatus(grid, trial, u).needed === 0) {
+        for (const c of grid.units[u]) if (trial[c] === UNKNOWN) trial[c] = EMPTY;
+      }
+    }
+    return contradiction(grid, trial);
+  }
+
+  /**
+   * "n units of one kind lie in n units of another kind": if the free cells and
+   * trees of `inner` (e.g. n regions) all lie in n units of `outer` (e.g. n
+   * rows), those rows get all their trees from these regions, so every other
+   * free cell in the rows is empty. Only sets of exactly `n` inner units are tried.
+   */
+  function containment(grid, cells, inner, outer, n) {
+    const size = grid.size;
+    const outerIndex = [];
+    outer.forEach(function (unit, o) {
+      unit.forEach(function (cell) {
+        outerIndex[cell] = o;
+      });
+    });
+    const covers = inner.map(function (unit) {
+      let mask = 0;
+      for (const cell of unit) if (cells[cell] !== EMPTY) mask |= 1 << outerIndex[cell];
+      return mask;
+    });
+    const innerSets = [];
+    (function choose(start, chosen) {
+      if (chosen.length === n) {
+        innerSets.push(chosen.slice());
+        return;
+      }
+      for (let i = start; i < inner.length; i++) {
+        chosen.push(i);
+        choose(i + 1, chosen);
+        chosen.pop();
+      }
+    })(0, []);
+    for (const set of innerSets) {
+      let mask = 0;
+      const own = new Set();
+      for (const i of set) {
+        mask |= covers[i];
+        for (const cell of inner[i]) own.add(cell);
+      }
+      if (bitCount(mask) !== n) continue;
+      const marks = [];
+      for (let o = 0; o < size; o++) {
+        if (!(mask & (1 << o))) continue;
+        for (const cell of outer[o]) {
+          if (cells[cell] === UNKNOWN && !own.has(cell)) marks.push([cell, EMPTY]);
+        }
+      }
+      if (marks.length) return marks;
+    }
+    return null;
+  }
+
+  function containmentStep(grid, cells, n) {
+    const pairs = [
+      [grid.regions, grid.rows],
+      [grid.regions, grid.cols],
+      [grid.rows, grid.regions],
+      [grid.cols, grid.regions],
+    ];
+    for (const [inner, outer] of pairs) {
+      const found = containment(grid, cells, inner, outer, n);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function noRoomStep(grid, cells) {
+    for (let cell = 0; cell < cells.length; cell++) {
+      if (cells[cell] === UNKNOWN && placementBreaksUnit(grid, cells, cell)) return [[cell, EMPTY]];
+    }
+    return null;
+  }
+
+  /** Tries a tree and an empty cell everywhere and follows `propagate` to a contradiction. */
+  function trialStep(grid, cells, propagate) {
+    for (let cell = 0; cell < cells.length; cell++) {
+      if (cells[cell] !== UNKNOWN) continue;
+      for (const value of [TREE, EMPTY]) {
+        const trial = cells.slice();
+        trial[cell] = value;
+        if (!propagate(grid, trial)) return [[cell, value === TREE ? EMPTY : TREE]];
+      }
+    }
+    return null;
+  }
+
+  /** Runs the given techniques until none applies. Returns false on a contradiction. */
+  function propagateWith(grid, cells, techniques) {
+    for (;;) {
+      if (contradiction(grid, cells)) return false;
+      let changes = null;
+      for (const technique of techniques) {
+        changes = technique(grid, cells);
+        if (changes) break;
+      }
+      if (!changes) return true;
+      apply(cells, changes);
+    }
+  }
+
+  /*
+   * The techniques from simple to hard, each with its weight for the score:
+   *   basic        – neighbours of a tree are empty; a full row/column/region
+   *                  has no more trees; its last free cells must all be trees
+   *   no room      – a tree here would leave a row/column/region without room
+   *   n units in n units – n regions lie in n rows/columns (their trees fill
+   *                  those rows), or n rows/columns lie in n regions
+   *   short trial  – a tree (or an empty cell) here leads to a contradiction
+   *                  with basic steps alone
+   *   long trial   – the same, following basic, "no room" and
+   *                  "one unit in one unit" steps
+   */
+  const TECHNIQUES = [
+    { name: 'basic', weight: 0, step: basicStep },
+    { name: 'no room', weight: 1, step: noRoomStep },
+    {
+      name: 'one unit in one unit',
+      weight: 2,
+      step: function (grid, cells) {
+        return containmentStep(grid, cells, 1);
+      },
+    },
+    {
+      name: 'two units in two units',
+      weight: 4,
+      step: function (grid, cells) {
+        return containmentStep(grid, cells, 2);
+      },
+    },
+    {
+      name: 'n units in n units',
+      weight: 6,
+      step: function (grid, cells) {
+        for (let n = 3; n < grid.size - 1; n++) {
+          const found = containmentStep(grid, cells, n);
+          if (found) return found;
+        }
+        return null;
+      },
+    },
+    {
+      name: 'short trial',
+      weight: 8,
+      step: function (grid, cells) {
+        return trialStep(grid, cells, function (g, trial) {
+          return propagateWith(g, trial, [basicStep]);
+        });
+      },
+    },
+    {
+      name: 'long trial',
+      weight: 16,
+      step: function (grid, cells) {
+        return trialStep(grid, cells, function (g, trial) {
+          return propagateWith(g, trial, [basicStep, noRoomStep, TECHNIQUES[2].step]);
+        });
+      },
+    },
+  ];
+
+  /**
+   * Rates how hard a puzzle is to solve by logic alone.
+   * Returns { level: 'easy' | 'medium' | 'hard', score, steps, solved, trees },
+   * where `steps` counts how often each technique was used, `solved` is false
+   * if the techniques got stuck (such puzzles count as hard) and `trees` lists
+   * the trees found.
+   */
+  function rateDifficulty(puzzle) {
+    const grid = createGrid(puzzle);
+    const cells = new Array(grid.size * grid.size).fill(UNKNOWN);
+    const steps = {};
+    TECHNIQUES.forEach(function (technique) {
+      steps[technique.name] = 0;
+    });
+    let score = 0;
+    for (;;) {
+      const technique = TECHNIQUES.find(function (candidate) {
+        const changes = candidate.step(grid, cells);
+        if (changes) apply(cells, changes);
+        return changes;
+      });
+      if (!technique) break;
+      steps[technique.name]++;
+      score += technique.weight;
+    }
+    const solved = cells.every(function (value) {
+      return value !== UNKNOWN;
+    });
+    const factor = grid.k * grid.k;
+    let level = 'hard';
+    if (solved && score < LEVEL_LIMITS[0] * factor) level = 'easy';
+    else if (solved && score < LEVEL_LIMITS[1] * factor) level = 'medium';
+    const trees = [];
+    cells.forEach(function (value, cell) {
+      if (value === TREE) trees.push({ row: Math.floor(cell / grid.size), col: cell % grid.size });
+    });
+    return { level: level, score: score, steps: steps, solved: solved, trees: trees };
+  }
+
+  /**
+   * How far a rating is from the wanted level, measured in score points
+   * (0 = the level matches).
+   */
+  function difficultyGap(rating, level, trees) {
+    const factor = (trees || 1) * (trees || 1);
+    const low = level === 'easy' ? 0 : level === 'medium' ? LEVEL_LIMITS[0] * factor : LEVEL_LIMITS[1] * factor;
+    const high = level === 'easy' ? LEVEL_LIMITS[0] * factor : level === 'medium' ? LEVEL_LIMITS[1] * factor : Infinity;
+    if (!rating.solved) return level === 'hard' ? 0 : Infinity;
+    if (rating.score < low) return low - rating.score;
+    if (rating.score >= high) return rating.score - high + 1;
+    return 0;
+  }
+
+  /**
+   * Generates up to `attempts` puzzles and returns the first one with the
+   * wanted difficulty ('easy', 'medium' or 'hard'), or else the closest one,
+   * as { puzzle, rating, matched }. Pass the result of an earlier call as
+   * `best` to continue a search in several parts.
+   */
+  function searchPuzzle(size, trees, difficulty, rng, attempts, best) {
+    let result = best || null;
+    for (let i = 0; i < attempts && !(result && result.matched); i++) {
+      const puzzle = generatePuzzle(size, rng, trees);
+      const rating = rateDifficulty(puzzle);
+      const gap = difficultyGap(rating, difficulty, trees);
+      if (!result || gap < result.gap) {
+        result = { puzzle: puzzle, rating: rating, gap: gap, matched: gap === 0 };
+      }
+    }
+    return result;
+  }
+
   /** Formats a duration in milliseconds as "m:ss" or "h:mm:ss". */
   function formatDuration(ms) {
     const total = Math.floor(Math.max(0, ms) / 1000);
@@ -565,6 +962,8 @@
     generatePuzzle: generatePuzzle,
     regionsAreConnected: regionsAreConnected,
     SIZES: SIZES,
+    rateDifficulty: rateDifficulty,
+    searchPuzzle: searchPuzzle,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
