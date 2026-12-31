@@ -198,6 +198,10 @@
     body.biome-reduce #board { background: #aaa; }
     body.biome-reduce .cell.gap-row { margin-top: var(--gap); }
     body.biome-reduce .cell.gap-col { margin-left: var(--gap); }
+    /* Two trees: hatched while the region needs only one more tree. */
+    body.biome-reduce .cell.one-left {
+      background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.6) 0 2px, transparent 2px 8px) !important;
+    }
     body:not(.biome-reduce) #help-reduce { display: none; }
 
     /* Pixel blocks: block textures, a pixel figure instead of trees. */
@@ -417,7 +421,8 @@
     tree.</span><br>
     <span id="help-reduce">Reduce: rows and columns disappear once they have all their trees, until only
     one cell is left. Cells ruled out by your trees turn white by themselves. A grey gap shows where
-    something was removed: cells do not touch across it. Undo brings everything back.<br></span>
+    something was removed: cells do not touch across it. <span id="help-one-left" hidden>Hatched regions need only one more
+    tree, plain ones still need two.</span> Undo brings everything back.<br></span>
     Hold (or right-click): tree with a question mark, to try out a variant – tap it to make it a
     real tree, hold it again to remove it.<br>
     Auto-fill: puts dots on all empty cells next to your trees and in their rows, columns and
@@ -437,7 +442,7 @@
   </section>
   </section>
 
-  <script src="alberi.js?v=fb0eb32144"></script>
+  <script src="alberi.js?v=7748ff7db9"></script>
   <script src="levels.js?v=16dc67a6c7"></script>
   <script src="celebrate.js?v=df2a976daa"></script>
   <script src="biomes.js?v=d0c1f993b3"></script>
@@ -1067,6 +1072,7 @@
     const undoEl = document.getElementById('undo');
     const autoFillEl = document.getElementById('auto-fill');
     const helpTwoTreesEl = document.getElementById('help-two-trees');
+    const helpOneLeftEl = document.getElementById('help-one-left');
 
     function reset() {
       state = puzzle.regions.map(row => row.map(() => EMPTY));
@@ -1204,6 +1210,8 @@
       const reduced = reducedView();
       const open = reduced ? Alberi.remainingLines(puzzle, placed, cellsWith(MAYBE)) : { rows: all, cols: all };
       const ruledOut = reduced ? ruledOutKeys() : null;
+      // The trees of a region may be out of view, so show which regions need only one more.
+      const oneLeft = new Set(reduced ? Alberi.regionsWithOneLeft(puzzle, placed) : []);
       const rows = linesToDraw(open.rows, size, torus);
       const cols = linesToDraw(open.cols, size, torus);
 
@@ -1231,6 +1239,8 @@
           if (value === MARK) cell.classList.add('mark');
           if (value === TREE) cell.classList.add('tree');
           if (value === MAYBE) cell.classList.add('maybe');
+          const hatched = oneLeft.has(region) && (value === EMPTY || value === MAYBE);
+          if (hatched) cell.classList.add('one-left');
           if (row.rim || col.rim) {
             cell.classList.add('ghost');
             if (row.rim) cell.classList.add('rim-row');
@@ -1240,7 +1250,7 @@
           } else {
             if (conflicts.has(r + ',' + c)) cell.classList.add('conflict');
             const label = ['empty', 'no tree', 'tree', 'tree with a question mark'][value];
-            cell.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ${label}`);
+            cell.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ${label}${hatched ? ', region needs one more tree' : ''}`);
           }
           boardEl.appendChild(cell);
         });
@@ -1254,6 +1264,7 @@
       undoEl.disabled = undoStack.length === 0 || endTime !== null;
       autoFillEl.disabled = reduced || cellsToFill().length === 0; // Reduce does it by itself
       helpTwoTreesEl.hidden = puzzle.trees !== 2;
+      helpOneLeftEl.hidden = puzzle.trees !== 2;
       updateCopyTime();
       saveBoard();
     }

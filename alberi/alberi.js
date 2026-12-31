@@ -170,6 +170,23 @@
     return { rows: open('row'), cols: open('col') };
   }
 
+  /**
+   * The regions (indices) that already have a tree and need exactly one more.
+   * Only possible with two trees per region.
+   */
+  function regionsWithOneLeft(puzzle, trees) {
+    const limit = treesPer(puzzle);
+    const counts = new Array(puzzle.size).fill(0);
+    trees.forEach(function (tree) {
+      counts[puzzle.regions[tree.row][tree.col]]++;
+    });
+    const list = [];
+    counts.forEach(function (count, region) {
+      if (count > 0 && count === limit - 1) list.push(region);
+    });
+    return list;
+  }
+
   /** Solved when exactly `size × trees` trees are placed and none of them breaks a rule. */
   function isSolved(puzzle, trees) {
     return (
@@ -1173,6 +1190,7 @@
     formatDuration: formatDuration,
     cellsRuledOut: cellsRuledOut,
     remainingLines: remainingLines,
+    regionsWithOneLeft: regionsWithOneLeft,
     durationInWords: durationInWords,
     shareText: shareText,
     puzzleToId: puzzleToId,

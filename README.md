@@ -52,7 +52,8 @@ In **Reduce** the complete board stays in the background (`state`); what is show
 trees with every change. `Alberi.remainingLines` gives the rows and columns still shown: a line is removed
 once it has all its trees and none of them breaks a rule, so mistakes stay visible. Cells ruled out by the
 trees are shown white without being marked, and a grey gap stands for removed lines (cells never touch
-across it).
+across it). With two trees, regions that need only one more tree are hatched (`Alberi.regionsWithOneLeft`),
+since their first tree may no longer be in view.
 
 There are two variants: **Standard** (one tree, 5×5 to 10×10) and **Extended** (two trees in every
 row, column and region, 8×8 to 10×10 – smaller boards have no solution with two trees).

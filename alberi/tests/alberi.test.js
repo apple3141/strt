@@ -630,3 +630,15 @@ test('reduce: lines with a conflict stay visible, also for guesses', () => {
   assert.equal(Alberi.remainingLines(board, [a], [touching]).rows.length, 6);
   assert.equal(Alberi.remainingLines(board, [a], [{ row: 3, col: 3 }]).rows.length, 5);
 });
+
+test('reduce: regions that need only one more tree', () => {
+  assert.deepEqual(Alberi.regionsWithOneLeft({ size: 5, regions: PUZZLE.regions }, SOLUTION.slice(0, 2)), []);
+  const puzzle = Alberi.generatePuzzle(8, Alberi.createRng(1), 2);
+  const trees = [...puzzle.solution].sort(
+    (a, b) => puzzle.regions[a.row][a.col] - puzzle.regions[b.row][b.col]
+  );
+  assert.deepEqual(Alberi.regionsWithOneLeft(puzzle, []), []);
+  assert.deepEqual(Alberi.regionsWithOneLeft(puzzle, [trees[0]]), [0]);
+  assert.deepEqual(Alberi.regionsWithOneLeft(puzzle, trees.slice(0, 2)), []);
+  assert.deepEqual(Alberi.regionsWithOneLeft(puzzle, [trees[0], trees[2], trees[4], trees[5]]), [0, 1]);
+});
