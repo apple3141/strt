@@ -548,6 +548,24 @@ test('auto-fill: cells next to a tree and in its row and column are ruled out', 
   assert.equal(ruledOut(boardOf(5), [{ row: 1, col: 1 }]), '00 01 02 10 12 13 14 20 21 22 31 41');
 });
 
+test('auto-fill: the rest of a region is ruled out once it has all its trees', () => {
+  // Region 0 also has the cells (4, 3) and (4, 4), away from the tree at (0, 0).
+  const regions = [
+    [0, 1, 1, 1, 1],
+    [0, 1, 2, 2, 2],
+    [0, 3, 3, 3, 2],
+    [0, 4, 4, 3, 3],
+    [0, 0, 0, 0, 0],
+  ];
+  const tree = [{ row: 0, col: 0 }];
+  assert.equal(ruledOut({ size: 5, regions }, tree), '01 02 03 04 10 11 20 30 40 41 42 43 44');
+  assert.equal(ruledOut({ size: 5, regions, trees: 2 }, tree), '01 10 11');
+  assert.equal(
+    ruledOut({ size: 5, regions, trees: 2 }, [...tree, { row: 4, col: 3 }]),
+    '01 10 11 20 30 32 33 34 40 41 42 44'
+  );
+});
+
 test('auto-fill: on a torus also across the edge', () => {
   assert.equal(ruledOut(boardOf(5), [{ row: 0, col: 0 }]), '01 02 03 04 10 11 20 30 40');
   assert.equal(ruledOut(boardOf(5, { torus: true }), [{ row: 0, col: 0 }]), '01 02 03 04 10 11 14 20 30 40 41 44');
