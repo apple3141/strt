@@ -34,6 +34,13 @@
     '#ededed',
   ];
 
+  // Abstract: loud colours, chosen for the largest possible distance between any
+  // two of them and to white (which stands for ruled-out cells in this biome).
+  const ABSTRACT_COLORS = [
+    '#ff00ff', '#00ff00', '#0080ff', '#ffc000', '#ff4040',
+    '#0000c0', '#008000', '#804000', '#00c0c0', '#800040',
+  ];
+
   // Space: dark nebula colours with a few stars on top.
   const STARS =
     'radial-gradient(1px 1px at 20% 30%, #fff 50%, transparent 51%), ' +
@@ -88,6 +95,7 @@
         return STARS + ', ' + color;
       }),
     },
+    { id: 'abstract', name: 'Abstract', colors: ABSTRACT_COLORS },
     { id: 'pixel', name: 'Pixel blocks', colors: null }, // textures, drawn on first use
   ];
 

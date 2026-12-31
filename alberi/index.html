@@ -158,6 +158,25 @@
     body.biome-space .level-bar a { color: #b8bde6; }
     body.biome-space .share { border-top-color: #333a6b; }
 
+    /* Abstract: loud colours without lines between the regions. Ruled-out cells are
+       plain white, trees are three black circles on white, so no colour is left in
+       the end (the solved board also turns cells white that were never marked). */
+    body.biome-abstract .cell.border-top,
+    body.biome-abstract .cell.border-left { border: 1px solid var(--cell-line, rgba(0, 0, 0, 0.15)); }
+    body.biome-abstract .cell.mark,
+    body.biome-abstract .cell.tree,
+    body.biome-abstract .cell.maybe,
+    body.biome-abstract #board.solved .cell { background: #fff !important; }
+    body.biome-abstract .cell.mark::after { content: none; }
+    body.biome-abstract .cell.tree::after,
+    body.biome-abstract .cell.maybe::after {
+      content: "";
+      width: 84%;
+      height: 84%;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23000' stroke-width='3'%3E%3Ccircle cx='20' cy='20' r='18'/%3E%3Ccircle cx='20' cy='20' r='11.5'/%3E%3Ccircle cx='20' cy='20' r='5'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    body:not(.biome-abstract) #help-abstract { display: none; }
+
     /* Pixel blocks: block textures, a pixel figure instead of trees. */
     body.biome-pixel { --line: #2b2b2b; --cell-line: rgba(0, 0, 0, 0.25); }
     body.biome-pixel .cell { image-rendering: pixelated; }
@@ -370,7 +389,9 @@
   <div id="board" role="grid" aria-label="Board"></div>
   <p id="status" role="status"></p>
   <p class="help">
-    Tap: empty → dot (no tree here) → tree → empty.<br>
+    Tap: empty → dot (no tree here) → tree → empty.
+    <span id="help-abstract">In the biome Abstract, a white cell stands for the dot and three circles
+    for a tree.</span><br>
     Hold (or right-click): tree with a question mark, to try out a variant – tap it to make it a
     real tree, hold it again to remove it.<br>
     Auto-fill: puts dots on all empty cells next to your trees and in their rows, columns and
@@ -393,7 +414,7 @@
   <script src="alberi.js?v=d62a40ea52"></script>
   <script src="levels.js?v=16dc67a6c7"></script>
   <script src="celebrate.js?v=df2a976daa"></script>
-  <script src="biomes.js?v=918c4ef3b9"></script>
+  <script src="biomes.js?v=f0140b9b23"></script>
   <script>
     // Biome: a cosmetic style, saved in this browser as a setting (not part of links).
     const biomeEl = document.getElementById('biome');
@@ -1128,6 +1149,7 @@
       const regionAt = (i, j) => puzzle.regions[wrap(i)][wrap(j)];
 
       boardEl.classList.toggle('torus', torus);
+      boardEl.classList.toggle('solved', solved);
       boardEl.style.setProperty('--size', size);
       boardEl.style.gridTemplateColumns = torus
         ? `calc(var(--cell) / 2) repeat(${size}, var(--cell)) calc(var(--cell) / 2)`
