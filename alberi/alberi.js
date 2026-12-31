@@ -1105,7 +1105,7 @@
 
   /** The message for sharing a solved puzzle together with the time it took. */
   function shareText(ms, link) {
-    return 'Hey, I solved this Alberi in ' + durationInWords(ms) + ', check it out: ' + link;
+    return 'Hey, I solved this Alberi in ' + durationInWords(ms) + ', try it yourself: ' + link;
   }
 
   const Alberi = {

@@ -32,7 +32,7 @@ half cells shows the opposite edge (tapping it works too). One tree: 5×5 to 10�
 with an extra `t` (e.g. `t8…`, `t29…`).
 
 Below the board, **Copy link** copies the puzzle link. After solving, **Copy link with time** copies a
-message such as "Hey, I solved this Alberi in 1 minute 20, check it out: …" (for level puzzles solved
+message such as "Hey, I solved this Alberi in 1 minute 20, try it yourself: …" (for level puzzles solved
 earlier, with the best time).
 
 **Biomes** change only the look (chosen above the board, saved in the browser as a setting, not part of
