@@ -43,7 +43,7 @@ earlier, with the best time).
 puzzle links): Classic, Meadow (grass instead of dots), Spring, Summer, Autumn, Winter, Black & white,
 Space (planets on a starry sky), Abstract (loud, clearly different colours without lines between the
 regions; ruled-out cells turn white and trees are three black circles on white, so a solved board has no
-colour left), Reduce (like Abstract, but rows and columns disappear from the view once they have all their
+colour left; trees with a question mark keep the colour of their cell), Reduce (like Abstract, but rows and columns disappear from the view once they have all their
 trees, until a single cell is left; see below) and Pixel blocks (original block textures and a pixel figure instead of
 trees). `alberi/biomes.js` holds the region backgrounds and draws the pixel art; the CSS per biome is in
 `alberi/index.html` (class `biome-<id>` on `<body>`).
