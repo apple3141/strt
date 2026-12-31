@@ -2,7 +2,8 @@
  * Alberi – biomes: purely cosmetic styles for the board.
  *
  * Every biome has a background for each of the (up to 10) regions and is
- * switched on by the class `biome-<id>` on <body>; index.html holds the CSS
+ * switched on by the class `biome-<id>` on <body> (a biome with a `base` also
+ * gets the class of that one); index.html holds the CSS
  * for what is planted, the dots and the colours of each biome. The chosen
  * biome is a setting of the player, saved in the browser (not part of links).
  *
@@ -96,6 +97,8 @@
       }),
     },
     { id: 'abstract', name: 'Abstract', colors: ABSTRACT_COLORS },
+    // Like Abstract; finished rows and columns are removed from the view (see index.html).
+    { id: 'reduce', name: 'Reduce', colors: ABSTRACT_COLORS, base: 'abstract' },
     { id: 'pixel', name: 'Pixel blocks', colors: null }, // textures, drawn on first use
   ];
 
@@ -260,7 +263,7 @@
   function apply(id) {
     const biome = find(id) || find(DEFAULT_BIOME);
     BIOMES.forEach(function (b) {
-      document.body.classList.toggle('biome-' + b.id, b.id === biome.id);
+      document.body.classList.toggle('biome-' + b.id, b.id === biome.id || b.id === biome.base);
     });
     document.body.style.setProperty('--pixel-figure', FIGURE);
     document.body.style.setProperty('--pixel-flower', FLOWER);

@@ -20,7 +20,7 @@ test('the biomes have unique IDs and names, classic first and as default', () =>
   assert.equal(new Set(Biomes.BIOMES.map((b) => b.name)).size, ids.length);
   assert.equal(ids[0], 'classic');
   assert.equal(Biomes.DEFAULT_BIOME, 'classic');
-  for (const id of ['meadow', 'spring', 'summer', 'autumn', 'winter', 'bw', 'space', 'abstract', 'pixel']) {
+  for (const id of ['meadow', 'spring', 'summer', 'autumn', 'winter', 'bw', 'space', 'abstract', 'reduce', 'pixel']) {
     assert.ok(Biomes.find(id), id);
   }
 });

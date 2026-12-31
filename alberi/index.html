@@ -34,6 +34,7 @@
     }
     #board {
       /* Never wider than the page: --size is the number of columns. */
+      --gap: 5px;
       --cell: min(11vw, 52px, calc((100vw - 2rem - 8px) / var(--size, 8)));
       display: inline-grid;
       border: 3px solid var(--line);
@@ -176,6 +177,12 @@
       background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23000' stroke-width='3'%3E%3Ccircle cx='20' cy='20' r='18'/%3E%3Ccircle cx='20' cy='20' r='11.5'/%3E%3Ccircle cx='20' cy='20' r='5'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
     }
     body:not(.biome-abstract) #help-abstract { display: none; }
+
+    /* Reduce: based on Abstract. A narrow gap stands for removed rows and columns. */
+    body.biome-reduce #board { background: #aaa; }
+    body.biome-reduce .cell.gap-row { margin-top: var(--gap); }
+    body.biome-reduce .cell.gap-col { margin-left: var(--gap); }
+    body:not(.biome-reduce) #help-reduce { display: none; }
 
     /* Pixel blocks: block textures, a pixel figure instead of trees. */
     body.biome-pixel { --line: #2b2b2b; --cell-line: rgba(0, 0, 0, 0.25); }
@@ -390,8 +397,11 @@
   <p id="status" role="status"></p>
   <p class="help">
     Tap: empty → dot (no tree here) → tree → empty.
-    <span id="help-abstract">In the biome Abstract, a white cell stands for the dot and three circles
-    for a tree.</span><br>
+    <span id="help-abstract">In this biome, a white cell stands for the dot and three circles for a
+    tree.</span><br>
+    <span id="help-reduce">Reduce: rows and columns disappear once they have all their trees, until only
+    one cell is left. Cells ruled out by your trees turn white by themselves. A grey gap shows where
+    something was removed: cells do not touch across it. Undo brings everything back.<br></span>
     Hold (or right-click): tree with a question mark, to try out a variant – tap it to make it a
     real tree, hold it again to remove it.<br>
     Auto-fill: puts dots on all empty cells next to your trees and in their rows, columns and
@@ -411,10 +421,10 @@
   </section>
   </section>
 
-  <script src="alberi.js?v=d62a40ea52"></script>
+  <script src="alberi.js?v=fb0eb32144"></script>
   <script src="levels.js?v=16dc67a6c7"></script>
   <script src="celebrate.js?v=df2a976daa"></script>
-  <script src="biomes.js?v=f0140b9b23"></script>
+  <script src="biomes.js?v=d0c1f993b3"></script>
   <script>
     // Biome: a cosmetic style, saved in this browser as a setting (not part of links).
     const biomeEl = document.getElementById('biome');
@@ -1125,6 +1135,37 @@
       return cellsWith(TREE);
     }
 
+    // The biome Reduce removes finished rows and columns from the view and shows
+    // cells ruled out by the trees as if they were marked. Both are worked out
+    // from the trees each time; the board itself (`state`) stays complete.
+    let settleUntil = 0;
+
+    function reducedView() {
+      return biome === 'reduce';
+    }
+
+    function ruledOutKeys() {
+      return new Set(Alberi.cellsRuledOut(puzzle, trees()).map(t => t.row + ',' + t.col));
+    }
+
+    function shownValue(r, c, ruledOut) {
+      return state[r][c] === EMPTY && ruledOut && ruledOut.has(r + ',' + c) ? MARK : state[r][c];
+    }
+
+    // The rows or columns to draw, from the list of open ones: `gap` if something
+    // is missing before it, `rim` for the half cells around a torus that repeat the
+    // opposite edge (only where the edges really are neighbours).
+    function linesToDraw(open, size, torus) {
+      const lines = open.map((index, i) => ({ index, gap: i > 0 && open[i - 1] !== index - 1, rim: false }));
+      const first = open[0];
+      const last = open[open.length - 1];
+      if (torus && (last + 1) % size === first) {
+        lines.unshift({ index: last, gap: false, rim: true });
+        lines.push({ index: first, gap: false, rim: true });
+      }
+      return lines;
+    }
+
     function render() {
       const size = puzzle.size;
       const placed = trees();
@@ -1143,47 +1184,51 @@
       // On a torus, a rim of half cells around the board repeats the opposite
       // edge. The rim cells stand for the real ones: tapping them works too.
       const torus = Boolean(puzzle.torus);
-      const first = torus ? -1 : 0;
-      const last = torus ? size : size - 1;
-      const wrap = i => (i + size) % size;
-      const regionAt = (i, j) => puzzle.regions[wrap(i)][wrap(j)];
+      const all = puzzle.regions.map((_, index) => index);
+      const reduced = reducedView();
+      const open = reduced ? Alberi.remainingLines(puzzle, placed, cellsWith(MAYBE)) : { rows: all, cols: all };
+      const ruledOut = reduced ? ruledOutKeys() : null;
+      const rows = linesToDraw(open.rows, size, torus);
+      const cols = linesToDraw(open.cols, size, torus);
 
       boardEl.classList.toggle('torus', torus);
       boardEl.classList.toggle('solved', solved);
       boardEl.style.setProperty('--size', size);
-      boardEl.style.gridTemplateColumns = torus
-        ? `calc(var(--cell) / 2) repeat(${size}, var(--cell)) calc(var(--cell) / 2)`
-        : `repeat(${size}, var(--cell))`;
+      boardEl.style.gridTemplateColumns = cols.map(({ gap, rim }) =>
+        rim ? 'calc(var(--cell) / 2)' : gap ? 'calc(var(--cell) + var(--gap))' : 'var(--cell)').join(' ');
       boardEl.replaceChildren();
-      for (let i = first; i <= last; i++) {
-        for (let j = first; j <= last; j++) {
-          const r = wrap(i);
-          const c = wrap(j);
+      rows.forEach((row, i) => {
+        cols.forEach((col, j) => {
+          const r = row.index;
+          const c = col.index;
           const cell = document.createElement('button');
           const region = puzzle.regions[r][c];
+          const value = shownValue(r, c, ruledOut);
           cell.className = 'cell';
           cell.dataset.row = r;
           cell.dataset.col = c;
           cell.style.background = regionBackgrounds[region % regionBackgrounds.length];
-          if (i > first && regionAt(i - 1, j) !== region) cell.classList.add('border-top');
-          if (j > first && regionAt(i, j - 1) !== region) cell.classList.add('border-left');
-          if (state[r][c] === MARK) cell.classList.add('mark');
-          if (state[r][c] === TREE) cell.classList.add('tree');
-          if (state[r][c] === MAYBE) cell.classList.add('maybe');
-          if (i !== r || j !== c) {
+          if (i > 0 && puzzle.regions[rows[i - 1].index][c] !== region) cell.classList.add('border-top');
+          if (j > 0 && puzzle.regions[r][cols[j - 1].index] !== region) cell.classList.add('border-left');
+          if (row.gap) cell.classList.add('gap-row');
+          if (col.gap) cell.classList.add('gap-col');
+          if (value === MARK) cell.classList.add('mark');
+          if (value === TREE) cell.classList.add('tree');
+          if (value === MAYBE) cell.classList.add('maybe');
+          if (row.rim || col.rim) {
             cell.classList.add('ghost');
-            if (i !== r) cell.classList.add('rim-row');
-            if (j !== c) cell.classList.add('rim-col');
+            if (row.rim) cell.classList.add('rim-row');
+            if (col.rim) cell.classList.add('rim-col');
             cell.tabIndex = -1;
             cell.setAttribute('aria-hidden', 'true');
           } else {
             if (conflicts.has(r + ',' + c)) cell.classList.add('conflict');
-            const label = ['empty', 'no tree', 'tree', 'tree with a question mark'][state[r][c]];
+            const label = ['empty', 'no tree', 'tree', 'tree with a question mark'][value];
             cell.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ${label}`);
           }
           boardEl.appendChild(cell);
-        }
-      }
+        });
+      });
 
       statusEl.textContent = solved
         ? `Solved in ${Alberi.formatDuration(elapsed())}! 🎉`
@@ -1191,7 +1236,7 @@
           (maybes ? ` (+ ${maybes} with a question mark)` : '');
       statusEl.className = solved ? 'solved' : '';
       undoEl.disabled = undoStack.length === 0 || endTime !== null;
-      autoFillEl.disabled = cellsToFill().length === 0;
+      autoFillEl.disabled = reduced || cellsToFill().length === 0; // Reduce does it by itself
       helpTwoTreesEl.hidden = puzzle.trees !== 2;
       updateCopyTime();
       saveBoard();
@@ -1199,15 +1244,19 @@
 
     // Changes a cell, unless the puzzle is solved (then the board is locked until reset).
     function changeCell(cell, next) {
-      if (endTime !== null) return;
+      if (endTime !== null || Date.now() < settleUntil) return;
       if (startTime === null) startTimer();
       const r = Number(cell.dataset.row);
       const c = Number(cell.dataset.col);
-      const value = next(state[r][c]);
+      const value = next(shownValue(r, c, reducedView() ? ruledOutKeys() : null));
       if (value === state[r][c]) return;
       undoStack.push({ row: r, col: c, value: state[r][c] });
       state[r][c] = value;
+      const before = boardEl.childElementCount;
       render();
+      // Rows or columns came or went: other cells are under the finger now, so
+      // a tap too many must not change one of them.
+      if (boardEl.childElementCount !== before) settleUntil = Date.now() + 350;
     }
 
     // Tap: empty → dot → tree → empty; a tree with a question mark becomes a real tree.
