@@ -536,3 +536,44 @@ test('the share text contains the time and the link', () => {
     'Hey, I solved this Alberi in 1 minute 20, try it yourself: https://example.org/alberi/52Cxr1dr7Y'
   );
 });
+
+const ruledOut = (puzzle, trees) =>
+  Alberi.cellsRuledOut(puzzle, trees).map(({ row, col }) => `${row}${col}`).join(' ');
+const boardOf = (size, more) => ({
+  size, regions: Array.from({ length: size }, (_, r) => new Array(size).fill(r)), ...more,
+});
+
+test('auto-fill: cells next to a tree and in its row and column are ruled out', () => {
+  assert.equal(ruledOut(boardOf(5), []), '');
+  assert.equal(ruledOut(boardOf(5), [{ row: 1, col: 1 }]), '00 01 02 10 12 13 14 20 21 22 31 41');
+});
+
+test('auto-fill: on a torus also across the edge', () => {
+  assert.equal(ruledOut(boardOf(5), [{ row: 0, col: 0 }]), '01 02 03 04 10 11 20 30 40');
+  assert.equal(ruledOut(boardOf(5, { torus: true }), [{ row: 0, col: 0 }]), '01 02 03 04 10 11 14 20 30 40 41 44');
+});
+
+test('auto-fill: with two trees, rows and columns only once both are placed', () => {
+  const board = boardOf(8, { trees: 2 });
+  assert.equal(ruledOut(board, [{ row: 0, col: 0 }]), '01 10 11');
+  assert.equal(ruledOut(board, [{ row: 0, col: 0 }, { row: 0, col: 4 }]), '01 02 03 05 06 07 10 11 13 14 15');
+});
+
+test('auto-fill never rules out a tree of the solution', () => {
+  for (const [size, trees, torus] of [[7, 1, false], [8, 1, true], [8, 2, false], [9, 2, true]]) {
+    const puzzle = Alberi.generatePuzzle(size, Alberi.createRng(size), trees, torus);
+    const all = puzzle.solution.map(({ row, col }) => `${row}${col}`);
+    for (let n = 0; n <= all.length; n++) {
+      const out = ruledOut(puzzle, puzzle.solution.slice(0, n)).split(' ');
+      assert.ok(!all.some((cell) => out.includes(cell)), `${size}, ${trees}, ${torus}, ${n}`);
+    }
+    assert.equal(ruledOut(puzzle, puzzle.solution).split(' ').length, size * size - all.length);
+  }
+});
+
+test('linked undo steps are saved, other fourth entries are dropped', () => {
+  const storage = memoryStorage();
+  const cells = PUZZLE.regions.map((row) => row.map(() => 1));
+  Alberi.saveBoard(storage, 'a', { cells, elapsed: 1, undo: [[0, 0, 0], [0, 1, 0, 1], [0, 2, 0, 7]] });
+  assert.deepEqual(Alberi.loadBoard(storage, 'a', 5).undo, [[0, 0, 0], [0, 1, 0, 1]]);
+});

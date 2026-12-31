@@ -110,6 +110,37 @@
     });
   }
 
+  /**
+   * The cells ruled out by the given trees, as { row, col }: every cell touching
+   * a tree and the rest of every row and column that has all its trees. With two
+   * trees per row, a row with only one tree so far is therefore not ruled out.
+   */
+  function cellsRuledOut(puzzle, trees) {
+    const size = puzzle.size;
+    const limit = treesPer(puzzle);
+    const rows = new Array(size).fill(0);
+    const cols = new Array(size).fill(0);
+    trees.forEach(function (tree) {
+      rows[tree.row]++;
+      cols[tree.col]++;
+    });
+    const cells = [];
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        const cell = { row: row, col: col };
+        const isTree = trees.some(function (tree) {
+          return tree.row === row && tree.col === col;
+        });
+        if (isTree) continue;
+        const nextToTree = trees.some(function (tree) {
+          return touches(cell, tree, size, puzzle.torus);
+        });
+        if (nextToTree || rows[row] >= limit || cols[col] >= limit) cells.push(cell);
+      }
+    }
+    return cells;
+  }
+
   /** Solved when exactly `size × trees` trees are placed and none of them breaks a rule. */
   function isSolved(puzzle, trees) {
     return (
@@ -993,7 +1024,8 @@
    * them: { <puzzle ID>: { cells, elapsed, undo, solved, saved } } under BOARDS_KEY, where
    * `cells` has one digit per cell (row by row; 0 empty, 1 dot, 2 tree,
    * 3 tree with a question mark), `elapsed` is the time played in ms, `undo`
-   * the undo history as [row, col, value], `solved` is true for solved boards
+   * the undo history as [row, col, value] (with a 1 as fourth entry if the step
+   * is taken back together with the one before), `solved` is true for solved boards
    * (which need no undo history) and `saved` is when it was saved. Only the
    * most recent boards are kept: MAX_SAVED_BOARDS in progress and, counted
    * separately, MAX_SOLVED_BOARDS solved ones.
@@ -1067,7 +1099,7 @@
       ? saved.undo.filter(function (step) {
           return (
             Array.isArray(step) &&
-            step.length === 3 &&
+            (step.length === 3 || (step.length === 4 && step[3] === 1)) &&
             step.every(Number.isInteger) &&
             step[0] >= 0 && step[0] < size &&
             step[1] >= 0 && step[1] < size &&
@@ -1110,6 +1142,7 @@
 
   const Alberi = {
     formatDuration: formatDuration,
+    cellsRuledOut: cellsRuledOut,
     durationInWords: durationInWords,
     shareText: shareText,
     puzzleToId: puzzleToId,
