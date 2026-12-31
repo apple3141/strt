@@ -533,6 +533,6 @@ test('durations in words for sharing', () => {
 test('the share text contains the time and the link', () => {
   assert.equal(
     Alberi.shareText(80000, 'https://example.org/alberi/52Cxr1dr7Y'),
-    'Hey, I solved this Alberi in 1 minute 20, check it out: https://example.org/alberi/52Cxr1dr7Y'
+    'Hey, I solved this Alberi in 1 minute 20, try it yourself: https://example.org/alberi/52Cxr1dr7Y'
   );
 });
