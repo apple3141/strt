@@ -25,6 +25,12 @@ The board in progress (cells, time played and undo history) is saved in the brow
 where you left off; the timer goes on with the next change. Solving or resetting a puzzle removes its
 saved board.
 
+**Biomes** change only the look (chosen above the board, saved in the browser as a setting, not part of
+puzzle links): Classic, Meadow (grass instead of dots), Spring, Summer, Autumn, Winter, Black & white,
+Space (planets on a starry sky) and Pixel blocks (original block textures and a pixel figure instead of
+trees). `alberi/biomes.js` holds the region backgrounds and draws the pixel art; the CSS per biome is in
+`alberi/index.html` (class `biome-<id>` on `<body>`).
+
 There are two variants: **Standard** (one tree, 5×5 to 10×10) and **Extended** (two trees in every
 row, column and region, 8×8 to 10×10 – smaller boards have no solution with two trees).
 
