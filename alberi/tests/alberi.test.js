@@ -362,6 +362,27 @@ test('only the most recent boards are kept', () => {
   assert.ok(Alberi.loadBoard(storage, `id${Alberi.MAX_SAVED_BOARDS + 4}`, 5), 'the newest board is kept');
 });
 
+test('solved boards are kept separately and do not push out boards in progress', () => {
+  const storage = memoryStorage();
+  const cells = PUZZLE.regions.map((row) => row.map(() => 0));
+  SOLUTION.forEach(({ row, col }) => { cells[row][col] = 2; });
+  const realNow = Date.now;
+  try {
+    Date.now = () => 1;
+    Alberi.saveBoard(storage, 'open', { cells, elapsed: 7, undo: [[0, 0, 1]] });
+    for (let i = 0; i < Alberi.MAX_SOLVED_BOARDS + 2; i++) {
+      Date.now = () => 1000 + i;
+      Alberi.saveBoard(storage, `solved${i}`, { cells, elapsed: 80000, undo: [[0, 0, 1]], solved: true });
+    }
+  } finally {
+    Date.now = realNow;
+  }
+  assert.ok(Alberi.loadBoard(storage, 'open', 5), 'the board in progress is still there');
+  assert.equal(Alberi.loadBoard(storage, 'solved0', 5), null, 'the oldest solved board is gone');
+  assert.equal(Object.keys(JSON.parse(storage.getItem(Alberi.BOARDS_KEY))).length, Alberi.MAX_SOLVED_BOARDS + 1);
+  assert.deepEqual(Alberi.loadBoard(storage, `solved${Alberi.MAX_SOLVED_BOARDS}`, 5), { cells, elapsed: 80000, undo: [] });
+});
+
 test('broken or unfitting saved boards are ignored', () => {
   const storage = memoryStorage();
   storage.setItem(Alberi.BOARDS_KEY, '{oops');

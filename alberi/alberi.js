@@ -989,15 +989,18 @@
   }
 
   /*
-   * Boards in progress, saved in the browser so a reload keeps them:
-   * { <puzzle ID>: { cells, elapsed, undo, saved } } under BOARDS_KEY, where
+   * Boards in progress and solved boards, saved in the browser so a reload keeps
+   * them: { <puzzle ID>: { cells, elapsed, undo, solved, saved } } under BOARDS_KEY, where
    * `cells` has one digit per cell (row by row; 0 empty, 1 dot, 2 tree,
    * 3 tree with a question mark), `elapsed` is the time played in ms, `undo`
-   * the undo history as [row, col, value] and `saved` when it was saved.
-   * Only the MAX_SAVED_BOARDS most recent boards are kept.
+   * the undo history as [row, col, value], `solved` is true for solved boards
+   * (which need no undo history) and `saved` is when it was saved. Only the
+   * most recent boards are kept: MAX_SAVED_BOARDS in progress and, counted
+   * separately, MAX_SOLVED_BOARDS solved ones.
    */
   const BOARDS_KEY = 'alberi-boards';
   const MAX_SAVED_BOARDS = 30;
+  const MAX_SOLVED_BOARDS = 500;
   const MAX_UNDO_SAVED = 500;
 
   function readBoards(storage) {
@@ -1011,7 +1014,7 @@
   }
 
   /**
-   * Saves the board of a puzzle ({ cells: number[][], elapsed, undo }), or
+   * Saves the board of a puzzle ({ cells: number[][], elapsed, undo, solved }), or
    * removes it if `board` is null. Returns false if saving is not possible.
    */
   function saveBoard(storage, id, board) {
@@ -1023,13 +1026,20 @@
           return row.join('');
         }).join(''),
         elapsed: Math.max(0, Math.round(board.elapsed || 0)),
-        undo: (board.undo || []).slice(-MAX_UNDO_SAVED),
+        undo: board.solved ? [] : (board.undo || []).slice(-MAX_UNDO_SAVED),
         saved: Date.now(),
       };
+      if (board.solved) boards[id].solved = true;
       const ids = Object.keys(boards).sort(function (a, b) {
         return boards[b].saved - boards[a].saved;
       });
-      ids.slice(MAX_SAVED_BOARDS).forEach(function (old) {
+      const solvedIds = ids.filter(function (key) {
+        return boards[key].solved;
+      });
+      const openIds = ids.filter(function (key) {
+        return !boards[key].solved;
+      });
+      solvedIds.slice(MAX_SOLVED_BOARDS).concat(openIds.slice(MAX_SAVED_BOARDS)).forEach(function (old) {
         delete boards[old];
       });
     }
@@ -1120,6 +1130,7 @@
     levelRange: levelRange,
     BOARDS_KEY: BOARDS_KEY,
     MAX_SAVED_BOARDS: MAX_SAVED_BOARDS,
+    MAX_SOLVED_BOARDS: MAX_SOLVED_BOARDS,
     saveBoard: saveBoard,
     loadBoard: loadBoard,
   };

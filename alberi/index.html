@@ -385,7 +385,7 @@
   </section>
   </section>
 
-  <script src="alberi.js?v=bb8c88cb34"></script>
+  <script src="alberi.js?v=f9dc444f30"></script>
   <script src="levels.js?v=16dc67a6c7"></script>
   <script src="celebrate.js?v=df2a976daa"></script>
   <script src="biomes.js?v=918c4ef3b9"></script>
@@ -1002,17 +1002,17 @@
       render();
     }
 
-    // The board in progress is saved in the browser (Alberi.saveBoard), so a
-    // reload or coming back later keeps it. Empty and solved boards are not kept.
+    // The board is saved in the browser (Alberi.saveBoard), in progress or
+    // solved, so a reload or coming back later keeps it until it is reset.
     function saveBoard() {
       if (!puzzle || !state) return;
       const empty = state.every(row => row.every(value => value === EMPTY));
-      const keep = !empty && endTime === null;
-      Alberi.saveBoard(storage(), puzzleId, keep ? {
+      Alberi.saveBoard(storage(), puzzleId, empty ? null : {
         cells: state,
+        solved: endTime !== null,
         elapsed: elapsed(),
         undo: undoStack.map(step => [step.row, step.col, step.value]),
-      } : null);
+      });
     }
 
     // Shows the saved board of the current puzzle; returns false if there is none.
@@ -1022,7 +1022,13 @@
       state = saved.cells;
       undoStack = saved.undo.map(([row, col, value]) => ({ row, col, value }));
       resetTimer();
-      carried = saved.elapsed;
+      if (Alberi.isSolved(puzzle, trees())) {
+        // Solved earlier: stopped timer and locked board, without celebrating again.
+        endTime = Date.now();
+        startTime = endTime - saved.elapsed;
+      } else {
+        carried = saved.elapsed;
+      }
       updateTimer();
       render();
       return true;
