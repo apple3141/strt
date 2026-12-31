@@ -10,6 +10,10 @@
  * per row, column and region (2 for the two-tree variant; missing means 1).
  * Trees are passed as a list of { row, col }.
  *
+ * With `torus: true` the board wraps around like a torus (the mode "Free play
+ * kamel mod 1"): the first and last row are neighbours, and so are the first
+ * and last column. Trees also touch across the edge, and regions may cross it.
+ *
  * The file works in the browser (as the global object `Alberi`) and in
  * Node.js (via require), so the logic can be tested without a browser.
  */
@@ -37,8 +41,30 @@
     return result;
   }
 
-  function touches(a, b) {
-    return Math.abs(a.row - b.row) <= 1 && Math.abs(a.col - b.col) <= 1;
+  const EDGE_STEPS = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  /** Distance between two rows or two columns; on a torus also across the edge. */
+  function distance(a, b, size, torus) {
+    const d = Math.abs(a - b);
+    return torus ? Math.min(d, size - d) : d;
+  }
+
+  function touches(a, b, size, torus) {
+    return distance(a.row, b.row, size, torus) <= 1 && distance(a.col, b.col, size, torus) <= 1;
+  }
+
+  /**
+   * The cell (row, col) as [row, col]. Beyond the edge: the cell on the
+   * opposite side on a torus, otherwise null.
+   */
+  function cellAt(row, col, size, torus) {
+    if (torus) return [(row + size) % size, (col + size) % size];
+    return row >= 0 && row < size && col >= 0 && col < size ? [row, col] : null;
   }
 
   /** Number of trees per row, column and region (1 = classic, 2 = two-tree variant). */
@@ -78,7 +104,7 @@
         cols.get(colKey(a)) > limit ||
         regions.get(regionKey(a)) > limit ||
         trees.some(function (b, j) {
-          return i !== j && touches(a, b);
+          return i !== j && touches(a, b, puzzle.size, puzzle.torus);
         })
       );
     });
@@ -92,13 +118,27 @@
   }
 
   /** All ways to place `k` trees in one row of `size` cells without two touching (bitmasks). */
-  function rowOptions(size, k) {
+  function rowOptions(size, k, torus) {
     const options = [];
     for (let mask = 0; mask < 1 << size; mask++) {
       if (mask & (mask >> 1)) continue;
+      if (torus && mask & 1 && mask >> (size - 1)) continue; // touching across the edge
       if (bitCount(mask) === k) options.push(mask);
     }
     return options;
+  }
+
+  /** The columns that the trees of a row (bitmask) block in the rows next to it. */
+  function blockedBy(mask, size, torus) {
+    const blocked = mask | (mask << 1) | (mask >> 1);
+    return torus ? blocked | (mask >> (size - 1)) | ((mask & 1) << (size - 1)) : blocked;
+  }
+
+  /** The columns blocked in `row` by the rows already filled (`masks`). */
+  function blockedColumns(masks, row, size, torus) {
+    let blocked = row > 0 ? blockedBy(masks[row - 1], size, torus) : 0;
+    if (torus && row === size - 1) blocked |= blockedBy(masks[0], size, torus);
+    return blocked;
   }
 
   function bitCount(mask) {
@@ -124,7 +164,8 @@
     const size = puzzle.size;
     const k = treesPer(puzzle);
     const max = limit || Infinity;
-    const options = rowOptions(size, k);
+    const torus = puzzle.torus;
+    const options = rowOptions(size, k, torus);
     const regions = puzzle.regions;
 
     // capacity[region][row]: most trees the region can still get in rows row … size-1.
@@ -171,7 +212,7 @@
         solutions.push(trees);
         return;
       }
-      const blocked = row > 0 ? masks[row - 1] | (masks[row - 1] << 1) | (masks[row - 1] >> 1) : 0;
+      const blocked = blockedColumns(masks, row, size, torus);
       for (let o = 0; o < options.length && solutions.length < max; o++) {
         const mask = options[o];
         if (mask & blocked) continue;
@@ -207,15 +248,15 @@
   }
 
   /** Random valid tree placement: `k` per row and column, no two touching. */
-  function randomTreePlacement(size, k, rng) {
-    const options = rowOptions(size, k);
+  function randomTreePlacement(size, k, rng, torus) {
+    const options = rowOptions(size, k, torus);
     const colCount = new Array(size).fill(0);
     const masks = [];
 
     function place(row) {
       if (row === size) return true;
       const perColumn = Math.ceil((size - row - 1) / 2);
-      const blocked = row > 0 ? masks[row - 1] | (masks[row - 1] << 1) | (masks[row - 1] >> 1) : 0;
+      const blocked = blockedColumns(masks, row, size, torus);
       for (const mask of shuffle(options, rng)) {
         if (mask & blocked) continue;
         const cols = maskToCols(mask);
@@ -247,19 +288,13 @@
   }
 
   /** Grows a connected region from each tree. */
-  function growRegions(size, trees, rng) {
+  function growRegions(size, trees, rng, torus) {
     const regions = Array.from({ length: size }, function () {
       return new Array(size).fill(-1);
     });
     trees.forEach(function (tree, id) {
       regions[tree.row][tree.col] = id;
     });
-    const steps = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
     let unassigned = size * size - trees.length;
 
     while (unassigned > 0) {
@@ -267,11 +302,10 @@
       for (let row = 0; row < size; row++) {
         for (let col = 0; col < size; col++) {
           if (regions[row][col] !== -1) continue;
-          for (const [dr, dc] of steps) {
-            const r = row + dr;
-            const c = col + dc;
-            if (r >= 0 && r < size && c >= 0 && c < size && regions[r][c] !== -1) {
-              candidates.push({ row: row, col: col, region: regions[r][c] });
+          for (const [dr, dc] of EDGE_STEPS) {
+            const next = cellAt(row + dr, col + dc, size, torus);
+            if (next && regions[next[0]][next[1]] !== -1) {
+              candidates.push({ row: row, col: col, region: regions[next[0]][next[1]] });
             }
           }
         }
@@ -283,19 +317,12 @@
     return regions;
   }
 
-  const EDGE_STEPS = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ];
-
   /**
    * Joins neighbouring regions in pairs, so that every new region contains
    * two trees. Returns the new region numbers (0 to count/2 - 1), or null if
    * the regions cannot all be paired up.
    */
-  function pairRegions(regions, count, rng) {
+  function pairRegions(regions, count, rng, torus) {
     const size = regions.length;
     const neighbours = Array.from({ length: count }, function () {
       return new Set();
@@ -303,13 +330,12 @@
     for (let row = 0; row < size; row++) {
       for (let col = 0; col < size; col++) {
         const a = regions[row][col];
-        if (row + 1 < size && regions[row + 1][col] !== a) {
-          neighbours[a].add(regions[row + 1][col]);
-          neighbours[regions[row + 1][col]].add(a);
-        }
-        if (col + 1 < size && regions[row][col + 1] !== a) {
-          neighbours[a].add(regions[row][col + 1]);
-          neighbours[regions[row][col + 1]].add(a);
+        for (const next of [cellAt(row + 1, col, size, torus), cellAt(row, col + 1, size, torus)]) {
+          if (!next) continue;
+          const b = regions[next[0]][next[1]];
+          if (b === a) continue;
+          neighbours[a].add(b);
+          neighbours[b].add(a);
         }
       }
     }
@@ -364,10 +390,9 @@
     for (const cell of cells) {
       const own = puzzle.regions[cell.row][cell.col];
       for (const [dr, dc] of shuffle(EDGE_STEPS, rng)) {
-        const r = cell.row + dr;
-        const c = cell.col + dc;
-        if (r < 0 || r >= size || c < 0 || c >= size) continue;
-        const other = puzzle.regions[r][c];
+        const next = cellAt(cell.row + dr, cell.col + dc, size, puzzle.torus);
+        if (!next) continue;
+        const other = puzzle.regions[next[0]][next[1]];
         if (other === own) continue;
         puzzle.regions[cell.row][cell.col] = other;
         if (regionsAreConnected(puzzle)) return true;
@@ -383,27 +408,39 @@
     2: { min: 8, max: 10 },
   };
 
+  /** The same on a torus, where trees need more room (smaller boards have no solution). */
+  const TORUS_SIZES = {
+    1: { min: 5, max: 10 },
+    2: { min: 9, max: 10 },
+  };
+
+  function sizeLimits(trees, torus) {
+    return (torus ? TORUS_SIZES : SIZES)[trees];
+  }
+
   /**
    * Generates a puzzle with exactly one solution and `trees` (1 or 2) trees
    * per row, column and region.
-   * Returns { size, trees, regions, solution } (`trees` is left out for the
-   * classic one-tree variant).
+   * With `torus` the board wraps around at the edges.
+   * Returns { size, trees, torus, regions, solution } (`trees` is left out for
+   * the classic one-tree variant, `torus` for boards that do not wrap around).
    */
-  function generatePuzzle(size, rng, trees) {
+  function generatePuzzle(size, rng, trees, torus) {
     const k = trees || 1;
-    const limits = SIZES[k];
+    const limits = sizeLimits(k, torus);
     if (!limits) throw new Error('Only 1 or 2 trees per row, column and region are supported.');
     if (size < limits.min || size > limits.max) {
       throw new Error('Size must be between ' + limits.min + ' and ' + limits.max + '.');
     }
     const random = rng || Math.random;
     for (;;) {
-      const solution = randomTreePlacement(size, k, random);
-      let regions = growRegions(size, solution, random);
-      if (k > 1) regions = pairRegions(regions, solution.length, random);
+      const solution = randomTreePlacement(size, k, random, torus);
+      let regions = growRegions(size, solution, random, torus);
+      if (k > 1) regions = pairRegions(regions, solution.length, random, torus);
       if (!regions) continue;
       const puzzle = { size: size, regions: regions };
       if (k > 1) puzzle.trees = k;
+      if (torus) puzzle.torus = true;
       const solutionCells = new Set(
         solution.map(function (tree) {
           return tree.row * size + tree.col;
@@ -425,7 +462,7 @@
     }
   }
 
-  /** Checks whether every region is connected (via edges only). */
+  /** Checks whether every region is connected (via edges only; on a torus also across the board edge). */
   function regionsAreConnected(puzzle) {
     const size = puzzle.size;
     const seen = Array.from({ length: size }, function () {
@@ -442,13 +479,10 @@
         seen[row][col] = true;
         while (stack.length) {
           const [r, c] = stack.pop();
-          for (const [nr, nc] of [
-            [r + 1, c],
-            [r - 1, c],
-            [r, c + 1],
-            [r, c - 1],
-          ]) {
-            if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+          for (const [dr, dc] of EDGE_STEPS) {
+            const next = cellAt(r + dr, c + dc, size, puzzle.torus);
+            if (!next) continue;
+            const [nr, nc] = next;
             if (seen[nr][nc] || puzzle.regions[nr][nc] !== id) continue;
             seen[nr][nc] = true;
             stack.push([nr, nc]);
@@ -464,6 +498,7 @@
    *
    * The ID contains the puzzle itself (not just a random seed), so shared
    * links stay valid even after changes to the generator:
+   *   prefix "t":    only for boards that wrap around like a torus
    *   prefix "2":    only for the two-tree variant (classic IDs have no prefix;
    *                  they never start with "2", since the smallest board is 4×4)
    *   next character: size in base 36 ("4" … "9", "a" = 10)
@@ -474,6 +509,7 @@
    */
   const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const TWO_TREES_PREFIX = '2';
+  const TORUS_PREFIX = 't';
 
   function normalizeRegions(regions) {
     const mapping = new Map();
@@ -498,26 +534,29 @@
       digits = ID_ALPHABET[Number(value % 62n)] + digits;
       value /= 62n;
     } while (value > 0n);
-    const prefix = treesPer(puzzle) === 2 ? TWO_TREES_PREFIX : '';
+    const prefix = (puzzle.torus ? TORUS_PREFIX : '') + (treesPer(puzzle) === 2 ? TWO_TREES_PREFIX : '');
     return prefix + size.toString(36) + digits;
   }
 
   /**
    * Reads a puzzle from an ID. Returns { size, regions } (plus `trees: 2` for
-   * the two-tree variant), or null if the ID is invalid or does not describe a
+   * the two-tree variant and `torus: true` for a torus), or null if the ID is invalid or does not describe a
    * puzzle with exactly one solution.
    */
   function puzzleFromId(id) {
     if (typeof id !== 'string' || !/^[0-9a-zA-Z]{2,80}$/.test(id)) return null;
     let trees = 1;
     let rest = id;
+    const torus = rest[0] === TORUS_PREFIX;
+    if (torus) rest = rest.slice(1);
     if (rest[0] === TWO_TREES_PREFIX) {
       trees = 2;
       rest = rest.slice(1);
-      if (rest.length < 2) return null;
     }
+    if (rest.length < 2) return null;
     const size = parseInt(rest[0], 36);
-    if (!(size >= SIZES[trees].min && size <= SIZES[trees].max)) return null;
+    const limits = sizeLimits(trees, torus);
+    if (!(size >= limits.min && size <= limits.max)) return null;
 
     let value = 0n;
     for (const char of rest.slice(1)) value = value * 62n + BigInt(ID_ALPHABET.indexOf(char));
@@ -534,6 +573,7 @@
     for (let row = 0; row < size; row++) regions.push(cells.slice(row * size, (row + 1) * size));
     const puzzle = { size: size, regions: regions };
     if (trees > 1) puzzle.trees = trees;
+    if (torus) puzzle.torus = true;
 
     if (new Set(cells).size !== size) return null; // not exactly `size` regions
     if (!regionsAreConnected(puzzle)) return null;
@@ -606,9 +646,8 @@
         const list = [];
         for (let dr = -1; dr <= 1; dr++) {
           for (let dc = -1; dc <= 1; dc++) {
-            const r = row + dr;
-            const c = col + dc;
-            if ((dr || dc) && r >= 0 && r < size && c >= 0 && c < size) list.push(r * size + c);
+            const next = cellAt(row + dr, col + dc, size, puzzle.torus);
+            if ((dr || dc) && next) list.push(next[0] * size + next[1]);
           }
         }
         neighbours.push(list);
@@ -636,17 +675,9 @@
     });
     if (needed <= 0) return true;
     if (needed === 1) return free.length > 0;
-    const size = grid.size;
     for (let i = 0; i < free.length; i++) {
       for (let j = i + 1; j < free.length; j++) {
-        const a = free[i];
-        const b = free[j];
-        if (
-          Math.abs(Math.floor(a / size) - Math.floor(b / size)) > 1 ||
-          Math.abs((a % size) - (b % size)) > 1
-        ) {
-          return true;
-        }
+        if (!grid.neighbours[free[i]].includes(free[j])) return true;
       }
     }
     return false;
@@ -941,12 +972,13 @@
    * Generates up to `attempts` puzzles and returns the first one with the
    * wanted difficulty (one of LEVELS), or else the closest one,
    * as { puzzle, rating, matched }. Pass the result of an earlier call as
-   * `best` to continue a search in several parts.
+   * `best` to continue a search in several parts. With `torus` the boards
+   * wrap around at the edges.
    */
-  function searchPuzzle(size, trees, difficulty, rng, attempts, best) {
+  function searchPuzzle(size, trees, difficulty, rng, attempts, best, torus) {
     let result = best || null;
     for (let i = 0; i < attempts && !(result && result.matched); i++) {
-      const puzzle = generatePuzzle(size, rng, trees);
+      const puzzle = generatePuzzle(size, rng, trees, torus);
       const rating = rateDifficulty(puzzle);
       const gap = difficultyGap(rating, difficulty, trees);
       if (!result || gap < result.gap) {
@@ -1060,6 +1092,7 @@
     generatePuzzle: generatePuzzle,
     regionsAreConnected: regionsAreConnected,
     SIZES: SIZES,
+    TORUS_SIZES: TORUS_SIZES,
     rateDifficulty: rateDifficulty,
     searchPuzzle: searchPuzzle,
     LEVELS: LEVELS,

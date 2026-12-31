@@ -377,6 +377,93 @@ test('broken or unfitting saved boards are ignored', () => {
   assert.equal(Alberi.saveBoard(null, 'a', null), false);
 });
 
+// --- Torus ("Free play kamel mod 1") ---
+
+test('on a torus, trees touch across the edges and corners', () => {
+  const flat = { size: 5, regions: PUZZLE.regions.map((_, r) => PUZZLE.regions.map(() => r)) };
+  const torus = { ...flat, torus: true };
+  const pairs = [
+    [{ row: 1, col: 0 }, { row: 2, col: 4 }], // left and right edge
+    [{ row: 0, col: 1 }, { row: 4, col: 2 }], // top and bottom edge
+    [{ row: 0, col: 0 }, { row: 4, col: 4 }], // opposite corners
+  ];
+  for (const pair of pairs) {
+    assert.equal(Alberi.getConflicts(flat, pair).length, 0);
+    assert.equal(Alberi.getConflicts(torus, pair).length, 2);
+  }
+  assert.equal(Alberi.getConflicts(torus, [{ row: 0, col: 0 }, { row: 1, col: 3 }]).length, 0);
+});
+
+test('on a torus, regions may cross the edge', () => {
+  const regions = [
+    [0, 1, 1, 0],
+    [2, 1, 1, 2],
+    [2, 3, 3, 2],
+    [0, 3, 3, 0],
+  ];
+  assert.equal(Alberi.regionsAreConnected({ size: 4, regions }), false);
+  assert.equal(Alberi.regionsAreConnected({ size: 4, regions, torus: true }), true);
+});
+
+test('torus boards are offered wherever trees fit at all', () => {
+  // With one region per row, only the tree rules count.
+  const anyPlacement = (size, trees) => Alberi.countSolutions({
+    size, trees, torus: true, regions: Array.from({ length: size }, (_, r) => new Array(size).fill(r)),
+  }, 1);
+  for (const trees of [1, 2]) {
+    const { min, max } = Alberi.TORUS_SIZES[trees];
+    for (let size = 4; size < min; size++) assert.equal(anyPlacement(size, trees), 0, `${size}×${size}, ${trees}`);
+    for (let size = min; size <= max; size++) assert.equal(anyPlacement(size, trees), 1, `${size}×${size}, ${trees}`);
+    assert.throws(() => Alberi.generatePuzzle(min - 1, Alberi.createRng(1), trees, true));
+  }
+});
+
+for (const [trees, size] of [[1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10], [2, 9], [2, 10]]) {
+  test(`generated ${trees}-tree ${size}×${size} torus puzzles are valid, unique and shareable`, () => {
+    let crossing = 0;
+    for (let seed = 1; seed <= 5; seed++) {
+      const puzzle = Alberi.generatePuzzle(size, Alberi.createRng(seed), trees, true);
+      assert.equal(puzzle.torus, true);
+      assert.equal(new Set(puzzle.regions.flat()).size, size);
+      assert.ok(Alberi.regionsAreConnected(puzzle));
+      if (!Alberi.regionsAreConnected({ ...puzzle, torus: false })) crossing++;
+      assert.ok(Alberi.isSolved(puzzle, puzzle.solution));
+      assert.equal(Alberi.countSolutions(puzzle, 2), 1);
+
+      const id = Alberi.puzzleToId(puzzle);
+      assert.match(id, trees === 2 ? /^t2[9a]/ : /^t[5-9a]/);
+      const loaded = Alberi.puzzleFromId(id);
+      assert.equal(loaded.torus, true);
+      assert.equal(Alberi.puzzleToId(loaded), id);
+      assert.ok(Alberi.isSolved(loaded, puzzle.solution));
+    }
+    assert.ok(crossing > 0, 'some regions cross the edge');
+  });
+}
+
+test('the rating solves torus puzzles correctly', () => {
+  for (const [size, trees] of [[7, 1], [9, 1], [9, 2]]) {
+    for (let seed = 1; seed <= 5; seed++) {
+      const puzzle = Alberi.generatePuzzle(size, Alberi.createRng(seed), trees, true);
+      const rating = Alberi.rateDifficulty(puzzle);
+      assert.equal(rating.solved, true);
+      assert.deepEqual(rating.trees, puzzle.solution);
+    }
+  }
+});
+
+test('torus puzzles of a wanted difficulty can be searched for', () => {
+  const found = Alberi.searchPuzzle(8, 1, 'hard', Alberi.createRng(3), 400, null, true);
+  assert.equal(found.matched, true);
+  assert.equal(found.puzzle.torus, true);
+});
+
+test('invalid torus IDs are rejected', () => {
+  for (const id of ['t', 't2', 't5', 't29', 't40', 't28abc', 't52Cxr1dr7Z', 'tt52Cxr1dr7Y']) {
+    assert.equal(Alberi.puzzleFromId(id), null, id);
+  }
+});
+
 // --- Browser cache ---
 
 test('index.html loads alberi.js with the current version tag', () => {
