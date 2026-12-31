@@ -22,7 +22,8 @@ like a tree but does not count for solving. Tapping it makes it a real tree, hol
 **↶ Undo** (or Ctrl+Z / Cmd+Z) takes back the last changes one by one, until the puzzle is solved or reset.
 The board in progress (cells, time played and undo history) is saved in the browser with every change
 (`Alberi.saveBoard`, the 30 most recent puzzles), so reloading the page or coming back later continues
-where you left off; the timer goes on with the next change. Solved boards are kept too, with their time
+where you left off; the timer goes on with the next change. While the page is hidden (other tab, minimised
+window, locked phone), the timer pauses. Solved boards are kept too, with their time
 (the 500 most recent), until the puzzle is reset.
 
 **Free play kamel mod 1** is free play on a torus: the first and last row are neighbours, and so are the

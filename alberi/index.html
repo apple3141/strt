@@ -598,6 +598,7 @@
     let endTime = null;
     let ticker = null;
     let carried = 0;
+    let paused = false; // stopped because the page is hidden, goes on when it is shown again
 
     function elapsed() {
       if (startTime === null) return carried;
@@ -612,6 +613,7 @@
     function startTimer() {
       startTime = Date.now() - carried;
       carried = 0;
+      paused = false;
       endTime = null;
       ticker = setInterval(updateTimer, 250);
     }
@@ -629,7 +631,24 @@
       startTime = null;
       endTime = null;
       carried = 0;
+      paused = false;
       updateTimer();
+    }
+
+    // Stops a running timer while the page is hidden (other tab, minimised
+    // window, locked phone); resumeTimer lets it go on from the same time.
+    function pauseTimer() {
+      if (startTime === null || endTime !== null) return;
+      carried = elapsed();
+      startTime = null;
+      clearInterval(ticker);
+      ticker = null;
+      paused = true;
+      updateTimer();
+    }
+
+    function resumeTimer() {
+      if (paused) startTimer();
     }
 
     // The ID comes either as ?id=<ID> (after the redirect from 404.html)
@@ -1192,10 +1211,16 @@
     document.getElementById('new').addEventListener('click', () => newPuzzle());
     document.getElementById('reset').addEventListener('click', reset);
     undoEl.addEventListener('click', undo);
-    // Keep the time played when the page is closed or hidden.
+    // Keep the time played when the page is closed or hidden; it only counts
+    // while the page can be seen.
     window.addEventListener('pagehide', saveBoard);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') saveBoard();
+      if (document.visibilityState === 'hidden') {
+        pauseTimer();
+        saveBoard();
+      } else {
+        resumeTimer();
+      }
     });
     document.addEventListener('keydown', event => {
       // Ctrl+Z / Cmd+Z while a puzzle is shown (but not while typing in a field).
