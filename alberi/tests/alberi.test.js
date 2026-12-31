@@ -497,3 +497,21 @@ test('durations are shown as m:ss or h:mm:ss', () => {
   assert.equal(Alberi.formatDuration((2 * 3600 + 3 * 60 + 4) * 1000), '2:03:04');
   assert.equal(Alberi.formatDuration(-5), '0:00');
 });
+
+test('durations in words for sharing', () => {
+  const words = (seconds) => Alberi.durationInWords(seconds * 1000);
+  assert.equal(words(0.4), '1 second');
+  assert.equal(words(45), '45 seconds');
+  assert.equal(words(60), '1 minute');
+  assert.equal(words(80), '1 minute 20');
+  assert.equal(words(125), '2 minutes 5');
+  assert.equal(words(3600), '1 hour');
+  assert.equal(words(2 * 3600 + 60 + 9), '2 hours 1 minute');
+});
+
+test('the share text contains the time and the link', () => {
+  assert.equal(
+    Alberi.shareText(80000, 'https://example.org/alberi/52Cxr1dr7Y'),
+    'Hey, I solved this Alberi in 1 minute 20, check it out: https://example.org/alberi/52Cxr1dr7Y'
+  );
+});
