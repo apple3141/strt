@@ -25,6 +25,12 @@ The board in progress (cells, time played and undo history) is saved in the brow
 where you left off; the timer goes on with the next change. Solving or resetting a puzzle removes its
 saved board.
 
+**Free play kamel mod 1** is free play on a torus: the first and last row are neighbours, and so are the
+first and last column. Trees also block cells across the edge, and regions may cross it. A faded rim of
+half cells shows the opposite edge (tapping it works too). One tree: 5×5 to 10×10, two trees: 9×9 and
+10×10 (smaller boards have no solution). In the code such puzzles have `torus: true`; their IDs start
+with an extra `t` (e.g. `t8…`, `t29…`).
+
 **Biomes** change only the look (chosen above the board, saved in the browser as a setting, not part of
 puzzle links): Classic, Meadow (grass instead of dots), Spring, Summer, Autumn, Winter, Black & white,
 Space (planets on a starry sky) and Pixel blocks (original block textures and a pixel figure instead of

@@ -78,6 +78,26 @@
     }
     .cell.conflict { box-shadow: inset 0 0 0 3px #d00; }
 
+    /* Torus: a rim of half cells shows the cells of the opposite edge, faded. */
+    #board.torus {
+      --cell: min(52px, calc((100vw - 2rem - 8px) / (var(--size) + 1)));
+      border: 1px dashed var(--line);
+    }
+    #board .ghost { box-shadow: inset 0 0 0 100px var(--veil, rgba(255, 255, 255, 0.55)); font-size: calc(var(--cell) * 0.36); }
+    #board .ghost.rim-row { height: calc(var(--cell) / 2); }
+    #board .ghost.rim-col { width: calc(var(--cell) / 2); }
+    #board .ghost::after { opacity: 0.6; }
+    #board .ghost.maybe::after { opacity: 0.3; }
+    #board .ghost.maybe::before { content: none; }
+    #board .ghost.mark::after {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: calc(var(--cell) * 0.2);
+      height: calc(var(--cell) * 0.2);
+      font-size: calc(var(--cell) * 0.2);
+    }
+
     /* --- Biomes (cosmetic styles, see biomes.js) --- */
     .biome-row { margin: 0.25rem 0 0.5rem; }
     .biome-row select { padding: 0.25rem 0.5rem; }
@@ -110,7 +130,7 @@
 
     /* Black & white: patterns instead of colours, a dark tree. */
     body.biome-bw { --line: #000; --tree: "🌲"; --tree-filter: grayscale(1) brightness(0.45) contrast(1.6); }
-    body.biome-bw { --cell-line: rgba(0, 0, 0, 0.35); }
+    body.biome-bw { --cell-line: rgba(0, 0, 0, 0.35); --veil: rgba(150, 150, 150, 0.4); }
     body.biome-bw .cell.mark::after { background: #000; }
     body.biome-bw .cell.conflict { box-shadow: none; outline: 3px dashed #000; outline-offset: -5px; }
     body.biome-bw .cell.maybe::before { color: #000; }
@@ -128,7 +148,7 @@
         radial-gradient(ellipse at top, #1b1e48, #07081a 70%) fixed;
       min-height: 100vh;
     }
-    body.biome-space { --cell-line: rgba(255, 255, 255, 0.12); }
+    body.biome-space { --cell-line: rgba(255, 255, 255, 0.12); --veil: rgba(7, 8, 26, 0.55); }
     body.biome-space .cell.mark::after { background: rgba(255, 255, 255, 0.8); width: 22%; height: 22%; box-shadow: 0 0 6px #fff; }
     body.biome-space .cell.conflict { box-shadow: inset 0 0 0 3px #ff5c7a; }
     body.biome-space .cell.maybe::before { color: #9fd0ff; text-shadow: 0 0 4px #000; }
@@ -189,12 +209,14 @@
     [hidden] { display: none !important; }
     .modes {
       display: inline-flex;
+      flex-wrap: wrap;
       margin: 0.5rem 0;
       border: 1px solid #bbb;
       border-radius: 0.5rem;
       overflow: hidden;
     }
     .modes button {
+      flex: 1 1 auto;
       border: 0;
       background: #f3f3f3;
       padding: 0.5rem 1.2rem;
@@ -266,11 +288,17 @@
   <p class="rules" id="rules">
     Plant exactly <span id="rules-count">one tree</span> in every row, every column and every
     coloured region. Trees must not touch – not even diagonally.
+    <span id="rules-torus" hidden>
+      The board wraps around like a torus: top and bottom edge are neighbours, and so are left and
+      right. Trees also block cells across the edge, and regions may cross it. The faded rim shows
+      the opposite side.
+    </span>
   </p>
 
   <nav class="modes" aria-label="Mode">
     <button id="mode-levels" aria-pressed="false">🏆 Levels</button>
     <button id="mode-free" aria-pressed="false">🎲 Free play</button>
+    <button id="mode-torus" aria-pressed="false">🐪 Free play kamel mod 1</button>
   </nav>
   <div class="biome-row">
     <label>Biome <select id="biome"></select></label>
@@ -354,7 +382,7 @@
   </section>
   </section>
 
-  <script src="alberi.js?v=e511b3cff3"></script>
+  <script src="alberi.js?v=456a232a21"></script>
   <script src="levels.js?v=16dc67a6c7"></script>
   <script src="celebrate.js?v=df2a976daa"></script>
   <script src="biomes.js?v=918c4ef3b9"></script>
@@ -408,17 +436,38 @@
       },
     };
 
+    // The same for "Free play kamel mod 1", where the board is a torus.
+    const TORUS_VARIANTS = {
+      1: {
+        sizes: [5, 6, 7, 8, 9, 10],
+        defaultSize: 8,
+        levels: { 'very-easy': { max: 9 }, medium: { min: 6 }, hard: { min: 6 }, 'very-hard': { min: 7 } },
+      },
+      2: {
+        sizes: [9, 10],
+        defaultSize: 9,
+        levels: { 'very-easy': { max: 9 }, 'very-hard': { min: 10 } },
+      },
+    };
+
+    // Whether free play uses a torus ("Free play kamel mod 1").
+    let freeTorus = false;
+
+    function variantFor(trees) {
+      return (freeTorus ? TORUS_VARIANTS : VARIANTS)[trees];
+    }
+
     // Searching for a puzzle of a wanted difficulty gives up after this time
     // and takes the closest puzzle found.
     const SEARCH_TIME = 10000;
 
     function levelAvailable(level, trees, size) {
-      const range = VARIANTS[trees].levels[level];
+      const range = variantFor(trees).levels[level];
       return !range || (size >= (range.min ?? 0) && size <= (range.max ?? Infinity));
     }
 
     // Disables difficulties the chosen board does not offer; if the chosen one
-    // is gone, takes the nearest one towards medium.
+    // is gone, takes the nearest one (first towards medium).
     function updateLevels() {
       const trees = selectedTrees();
       const size = Number(sizeEl.value);
@@ -430,14 +479,16 @@
       if (levelEl.selectedOptions[0].disabled) {
         const index = Alberi.LEVELS.indexOf(levelEl.value);
         const middle = Alberi.LEVELS.indexOf('medium');
-        let next = index;
-        while (!levelAvailable(Alberi.LEVELS[next], trees, size)) next += Math.sign(middle - next);
-        levelEl.value = Alberi.LEVELS[next];
+        const away = level => Math.abs(Alberi.LEVELS.indexOf(level) - index);
+        const fromMiddle = level => Math.abs(Alberi.LEVELS.indexOf(level) - middle);
+        levelEl.value = Alberi.LEVELS
+          .filter(level => levelAvailable(level, trees, size))
+          .sort((a, b) => away(a) - away(b) || fromMiddle(a) - fromMiddle(b))[0];
       }
     }
 
     function fillSizes(trees, selected) {
-      const variant = VARIANTS[trees];
+      const variant = variantFor(trees);
       const size = variant.sizes.includes(selected) ? selected : variant.defaultSize;
       sizeEl.replaceChildren(...variant.sizes.map(n => new Option(`${n} × ${n}`, String(n))));
       sizeEl.value = String(size);
@@ -465,10 +516,12 @@
       messageEl.textContent = '';
       const size = Number(sizeEl.value);
       const trees = selectedTrees();
+      const torus = freeTorus;
       const level = levelEl.value;
       if (level === 'any') {
-        lastFreeId = Alberi.puzzleToId(Alberi.generatePuzzle(size, undefined, trees));
-        showPuzzle(lastFreeId, addToHistory);
+        const id = Alberi.puzzleToId(Alberi.generatePuzzle(size, undefined, trees, torus));
+        rememberFree(id, torus);
+        showPuzzle(id, addToHistory);
         return;
       }
       difficultyEl.className = '';
@@ -482,11 +535,11 @@
         if (thisRequest !== request) return; // a newer request took over
         const partEnd = Date.now() + 50;
         do {
-          best = Alberi.searchPuzzle(size, trees, level, Math.random, 1, best);
+          best = Alberi.searchPuzzle(size, trees, level, Math.random, 1, best, torus);
         } while (!best.matched && Date.now() < partEnd);
       }
       const id = Alberi.puzzleToId(best.puzzle);
-      lastFreeId = id;
+      rememberFree(id, torus);
       ratings.set(id, best.rating.level);
       showPuzzle(id, addToHistory);
       if (!best.matched) {
@@ -638,6 +691,8 @@
     };
     const modeLevelsEl = document.getElementById('mode-levels');
     const modeFreeEl = document.getElementById('mode-free');
+    const modeTorusEl = document.getElementById('mode-torus');
+    const rulesTorusEl = document.getElementById('rules-torus');
     const freeControlsEl = document.getElementById('free-controls');
     const levelBarEl = document.getElementById('level-bar');
     const levelResultEl = document.getElementById('level-result');
@@ -645,14 +700,21 @@
 
     // The level puzzle being played ({ level, puzzle }, both from 0), or null in free play.
     let current = null;
-    let lastFreeId = null;
+    // The last puzzle of each free play mode, to come back to.
+    const lastFree = { flat: null, torus: null };
+
+    function rememberFree(id, torus) {
+      lastFree[torus ? 'torus' : 'flat'] = id;
+    }
 
     function showView(name, levelPuzzle) {
       Object.entries(views).forEach(([key, el]) => { el.hidden = key !== name; });
       current = name === 'play' ? levelPuzzle : null;
       const inLevels = name !== 'play' || levelPuzzle !== null;
       modeLevelsEl.setAttribute('aria-pressed', String(inLevels));
-      modeFreeEl.setAttribute('aria-pressed', String(!inLevels));
+      modeFreeEl.setAttribute('aria-pressed', String(!inLevels && !freeTorus));
+      modeTorusEl.setAttribute('aria-pressed', String(!inLevels && freeTorus));
+      rulesTorusEl.hidden = inLevels || !freeTorus;
       freeControlsEl.hidden = inLevels;
       levelBarEl.hidden = !inLevels;
       levelResultEl.textContent = '';
@@ -735,6 +797,7 @@
       request++;
       const level = Levels.LEVELS[index];
       const id = level.puzzles[position];
+      freeTorus = false;
       showView('play', { level: index, puzzle: position });
       messageEl.textContent = '';
       showPuzzle(id, false, levelUrl(index, position));
@@ -832,12 +895,17 @@
       return true;
     }
 
-    function showFreePlay() {
-      if (lastFreeId) {
+    // Free play, on a normal board or on a torus: the last puzzle there, or a new one.
+    function showFreePlay(torus) {
+      request++; // stops a running search
+      freeTorus = torus;
+      const last = lastFree[torus ? 'torus' : 'flat'];
+      if (last) {
         showView('play', null);
         messageEl.textContent = '';
-        showPuzzle(lastFreeId, true);
+        showPuzzle(last, true);
       } else {
+        fillSizes(selectedTrees(), Number(sizeEl.value));
         newPuzzle();
       }
     }
@@ -852,11 +920,13 @@
       const id = idFromLocation();
       if (id) {
         request++;
-        if (Alberi.puzzleFromId(id)) {
+        const linked = Alberi.puzzleFromId(id);
+        if (linked) {
+          freeTorus = Boolean(linked.torus);
           showView('play', null);
           messageEl.textContent = '';
           showPuzzle(id, false);
-          lastFreeId = id;
+          rememberFree(id, freeTorus);
           return;
         }
         newPuzzle(false).then(() => {
@@ -967,24 +1037,46 @@
         celebrateSolved(endTime - startTime);
       }
 
-      boardEl.style.gridTemplateColumns = `repeat(${size}, var(--cell))`;
+      // On a torus, a rim of half cells around the board repeats the opposite
+      // edge. The rim cells stand for the real ones: tapping them works too.
+      const torus = Boolean(puzzle.torus);
+      const first = torus ? -1 : 0;
+      const last = torus ? size : size - 1;
+      const wrap = i => (i + size) % size;
+      const regionAt = (i, j) => puzzle.regions[wrap(i)][wrap(j)];
+
+      boardEl.classList.toggle('torus', torus);
+      boardEl.style.setProperty('--size', size);
+      boardEl.style.gridTemplateColumns = torus
+        ? `calc(var(--cell) / 2) repeat(${size}, var(--cell)) calc(var(--cell) / 2)`
+        : `repeat(${size}, var(--cell))`;
       boardEl.replaceChildren();
-      for (let r = 0; r < size; r++) {
-        for (let c = 0; c < size; c++) {
+      for (let i = first; i <= last; i++) {
+        for (let j = first; j <= last; j++) {
+          const r = wrap(i);
+          const c = wrap(j);
           const cell = document.createElement('button');
           const region = puzzle.regions[r][c];
           cell.className = 'cell';
           cell.dataset.row = r;
           cell.dataset.col = c;
           cell.style.background = regionBackgrounds[region % regionBackgrounds.length];
-          if (r > 0 && puzzle.regions[r - 1][c] !== region) cell.classList.add('border-top');
-          if (c > 0 && puzzle.regions[r][c - 1] !== region) cell.classList.add('border-left');
+          if (i > first && regionAt(i - 1, j) !== region) cell.classList.add('border-top');
+          if (j > first && regionAt(i, j - 1) !== region) cell.classList.add('border-left');
           if (state[r][c] === MARK) cell.classList.add('mark');
           if (state[r][c] === TREE) cell.classList.add('tree');
           if (state[r][c] === MAYBE) cell.classList.add('maybe');
-          if (conflicts.has(r + ',' + c)) cell.classList.add('conflict');
-          const label = ['empty', 'no tree', 'tree', 'tree with a question mark'][state[r][c]];
-          cell.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ${label}`);
+          if (i !== r || j !== c) {
+            cell.classList.add('ghost');
+            if (i !== r) cell.classList.add('rim-row');
+            if (j !== c) cell.classList.add('rim-col');
+            cell.tabIndex = -1;
+            cell.setAttribute('aria-hidden', 'true');
+          } else {
+            if (conflicts.has(r + ',' + c)) cell.classList.add('conflict');
+            const label = ['empty', 'no tree', 'tree', 'tree with a question mark'][state[r][c]];
+            cell.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ${label}`);
+          }
           boardEl.appendChild(cell);
         }
       }
@@ -1084,14 +1176,15 @@
     });
     levelEl.addEventListener('change', () => newPuzzle());
     variantEl.addEventListener('change', () => {
-      fillSizes(selectedTrees(), VARIANTS[selectedTrees()].defaultSize);
+      fillSizes(selectedTrees(), variantFor(selectedTrees()).defaultSize);
       newPuzzle();
     });
     copyEl.addEventListener('click', copyLink);
     shareEl.addEventListener('focus', () => shareEl.select());
     window.addEventListener('popstate', route);
     modeLevelsEl.addEventListener('click', () => go(pagePath));
-    modeFreeEl.addEventListener('click', showFreePlay);
+    modeFreeEl.addEventListener('click', () => showFreePlay(false));
+    modeTorusEl.addEventListener('click', () => showFreePlay(true));
     for (const link of [document.getElementById('to-levels'), document.getElementById('to-level')]) {
       link.addEventListener('click', event => {
         event.preventDefault();
