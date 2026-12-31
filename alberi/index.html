@@ -35,7 +35,8 @@
     #board {
       /* Never wider than the page: --size is the number of columns. */
       --gap: 5px;
-      --cell: min(11vw, 52px, calc((100vw - 2rem - 8px) / var(--size, 8)));
+      --strip: 0px; /* width of the strip with marks for rows and columns (biome Reduce) */
+      --cell: min(11vw, 52px, calc((100vw - 2rem - 8px - var(--strip)) / var(--size, 8)));
       display: inline-grid;
       border: 3px solid var(--line);
       user-select: none;
@@ -82,7 +83,7 @@
 
     /* Torus: a rim of half cells shows the cells of the opposite edge, faded. */
     #board.torus {
-      --cell: min(52px, calc((100vw - 2rem - 8px) / (var(--size) + 1)));
+      --cell: min(52px, calc((100vw - 2rem - 8px - var(--strip)) / (var(--size) + 1)));
       border: 1px dashed var(--line);
     }
     #board .ghost { box-shadow: inset 0 0 0 100px var(--veil, rgba(255, 255, 255, 0.55)); font-size: calc(var(--cell) * 0.36); }
@@ -165,7 +166,8 @@
     body.biome-abstract .cell.border-top,
     body.biome-abstract .cell.border-left { border: 1px solid var(--cell-line, rgba(0, 0, 0, 0.15)); }
     body.biome-abstract .cell.mark,
-    body.biome-abstract .cell.tree,
+    body.biome-abstract #board:not(.two-trees) .cell.tree,
+    body.biome-reduce .cell.tree,
     body.biome-abstract #board.solved .cell { background: #fff !important; }
     body.biome-abstract .cell.mark::after { content: none; }
     body.biome-abstract .cell.tree::after,
@@ -175,11 +177,14 @@
       height: 84%;
       background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23000' stroke-width='3'%3E%3Ccircle cx='20' cy='20' r='18'/%3E%3Ccircle cx='20' cy='20' r='11.5'/%3E%3Ccircle cx='20' cy='20' r='5'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
     }
-    /* A guess keeps the colour of its cell; white edges keep the circles visible on dark colours. */
-    body.biome-abstract .cell.maybe::after {
-      opacity: 0.8;
+    /* A guess keeps the colour of its cell, and with two trees per region so do the trees
+       (not in Reduce), to see which region they belong to. White edges keep the circles
+       visible on dark colours. */
+    body.biome-abstract .cell.maybe::after,
+    body.biome-abstract:not(.biome-reduce) #board.two-trees:not(.solved) .cell.tree::after {
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23fff' stroke-width='5'%3E%3Ccircle cx='20' cy='20' r='17'/%3E%3Ccircle cx='20' cy='20' r='11'/%3E%3Ccircle cx='20' cy='20' r='5'/%3E%3C/g%3E%3Cg fill='none' stroke='%23000' stroke-width='2.4'%3E%3Ccircle cx='20' cy='20' r='17'/%3E%3Ccircle cx='20' cy='20' r='11'/%3E%3Ccircle cx='20' cy='20' r='5'/%3E%3C/g%3E%3C/svg%3E");
     }
+    body.biome-abstract .cell.maybe::after { opacity: 0.8; }
     body.biome-abstract .cell.maybe::before {
       z-index: 1;
       top: 3px;
@@ -191,13 +196,26 @@
       text-shadow: none;
       line-height: 1.15;
     }
-    body.biome-abstract .cell.maybe.conflict { box-shadow: inset 0 0 0 3px #d00, inset 0 0 0 5px #fff; }
+    body.biome-abstract .cell.maybe.conflict,
+    body.biome-abstract:not(.biome-reduce) #board.two-trees .cell.tree.conflict { box-shadow: inset 0 0 0 3px #d00, inset 0 0 0 5px #fff; }
     body:not(.biome-abstract) #help-abstract { display: none; }
 
     /* Reduce: based on Abstract. A narrow gap stands for removed rows and columns. */
     body.biome-reduce #board { background: #aaa; }
-    body.biome-reduce .cell.gap-row { margin-top: var(--gap); }
-    body.biome-reduce .cell.gap-col { margin-left: var(--gap); }
+    #board .gap-row { margin-top: var(--gap); }
+    #board .gap-col { margin-left: var(--gap); }
+    /* Two trees: a strip at the top and left with a 1 where only one tree is missing. */
+    #board.with-strip { --strip: 18px; }
+    .line-mark {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: var(--strip);
+      min-height: var(--strip);
+      background: #e4e4e4;
+      color: #000;
+      font: bold 13px/1 system-ui, sans-serif;
+    }
     /* Two trees: hatched while the region needs only one more tree. */
     body.biome-reduce .cell.one-left {
       background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.6) 0 2px, transparent 2px 8px) !important;
@@ -422,7 +440,8 @@
     <span id="help-reduce">Reduce: rows and columns disappear once they have all their trees, until only
     one cell is left. Cells ruled out by your trees turn white by themselves. A grey gap shows where
     something was removed: cells do not touch across it. <span id="help-one-left" hidden>Hatched regions need only one more
-    tree, plain ones still need two.</span> Undo brings everything back.<br></span>
+    tree, plain ones still need two. A 1 at the edge marks rows and columns that need only one
+    more.</span> Undo brings everything back.<br></span>
     Hold (or right-click): tree with a question mark, to try out a variant – tap it to make it a
     real tree, hold it again to remove it.<br>
     Auto-fill: puts dots on all empty cells next to your trees and in their rows, columns and
@@ -1217,11 +1236,30 @@
 
       boardEl.classList.toggle('torus', torus);
       boardEl.classList.toggle('solved', solved);
+      boardEl.classList.toggle('two-trees', puzzle.trees === 2);
       boardEl.style.setProperty('--size', size);
-      boardEl.style.gridTemplateColumns = cols.map(({ gap, rim }) =>
+      // Reduce with two trees: rows and columns that need only one more tree get a 1
+      // in a strip at the edge, since their first tree may be out of view as well.
+      const strip = reduced && puzzle.trees === 2 && !solved;
+      const lineMark = (key, line) => {
+        const mark = document.createElement('span');
+        mark.className = 'line-mark';
+        if (!line) return mark;
+        if (line.gap) mark.classList.add(key === 'row' ? 'gap-row' : 'gap-col');
+        if (!line.rim && placed.filter(t => t[key] === line.index).length === 1) {
+          mark.textContent = '1';
+          mark.title = `${key === 'row' ? 'Row' : 'Column'} ${line.index + 1} needs one more tree`;
+        }
+        return mark;
+      };
+
+      boardEl.classList.toggle('with-strip', strip);
+      boardEl.style.gridTemplateColumns = (strip ? 'var(--strip) ' : '') + cols.map(({ gap, rim }) =>
         rim ? 'calc(var(--cell) / 2)' : gap ? 'calc(var(--cell) + var(--gap))' : 'var(--cell)').join(' ');
       boardEl.replaceChildren();
+      if (strip) boardEl.append(lineMark('col', null), ...cols.map(col => lineMark('col', col)));
       rows.forEach((row, i) => {
+        if (strip) boardEl.append(lineMark('row', row));
         cols.forEach((col, j) => {
           const r = row.index;
           const c = col.index;

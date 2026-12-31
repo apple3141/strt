@@ -43,7 +43,8 @@ earlier, with the best time).
 puzzle links): Classic, Meadow (grass instead of dots), Spring, Summer, Autumn, Winter, Black & white,
 Space (planets on a starry sky), Abstract (loud, clearly different colours without lines between the
 regions; ruled-out cells turn white and trees are three black circles on white, so a solved board has no
-colour left; trees with a question mark keep the colour of their cell), Reduce (like Abstract, but rows and columns disappear from the view once they have all their
+colour left; trees with a question mark keep the colour of their cell, and with two trees per region the real ones do
+too until the puzzle is solved), Reduce (like Abstract, but rows and columns disappear from the view once they have all their
 trees, until a single cell is left; see below) and Pixel blocks (original block textures and a pixel figure instead of
 trees). `alberi/biomes.js` holds the region backgrounds and draws the pixel art; the CSS per biome is in
 `alberi/index.html` (class `biome-<id>` on `<body>`).
@@ -53,7 +54,8 @@ trees with every change. `Alberi.remainingLines` gives the rows and columns stil
 once it has all its trees and none of them breaks a rule, so mistakes stay visible. Cells ruled out by the
 trees are shown white without being marked, and a grey gap stands for removed lines (cells never touch
 across it). With two trees, regions that need only one more tree are hatched (`Alberi.regionsWithOneLeft`),
-since their first tree may no longer be in view.
+since their first tree may no longer be in view. Rows and columns that need only one more tree get a small
+1 in a strip at the top and left edge.
 
 There are two variants: **Standard** (one tree, 5×5 to 10×10) and **Extended** (two trees in every
 row, column and region, 8×8 to 10×10 – smaller boards have no solution with two trees).
