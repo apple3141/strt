@@ -595,3 +595,38 @@ test('linked undo steps are saved, other fourth entries are dropped', () => {
   Alberi.saveBoard(storage, 'a', { cells, elapsed: 1, undo: [[0, 0, 0], [0, 1, 0, 1], [0, 2, 0, 7]] });
   assert.deepEqual(Alberi.loadBoard(storage, 'a', 5).undo, [[0, 0, 0], [0, 1, 0, 1]]);
 });
+
+test('reduce: rows and columns with all their trees are removed', () => {
+  const board = { size: 5, regions: PUZZLE.regions };
+  const all = [0, 1, 2, 3, 4];
+  assert.deepEqual(Alberi.remainingLines(board, []), { rows: all, cols: all });
+  for (let n = 0; n < SOLUTION.length; n++) {
+    const placed = SOLUTION.slice(0, n);
+    const { rows, cols } = Alberi.remainingLines(board, placed);
+    assert.deepEqual(rows, all.filter((r) => !placed.some((t) => t.row === r)));
+    assert.deepEqual(cols, all.filter((c) => !placed.some((t) => t.col === c)));
+  }
+  const end = Alberi.remainingLines(board, SOLUTION);
+  assert.equal(end.rows.length, 1);
+  assert.equal(end.cols.length, 1);
+  assert.ok(SOLUTION.some((t) => t.row === end.rows[0] && t.col === end.cols[0]), 'a tree is left');
+});
+
+test('reduce: with two trees, a line is removed once both are placed', () => {
+  const puzzle = Alberi.generatePuzzle(8, Alberi.createRng(1), 2);
+  const sorted = [...puzzle.solution].sort((a, b) => a.row - b.row);
+  assert.equal(Alberi.remainingLines(puzzle, sorted.slice(0, 1)).rows.length, 8);
+  assert.equal(Alberi.remainingLines(puzzle, sorted.slice(0, 2)).rows.length, 7);
+  const almost = Alberi.remainingLines(puzzle, puzzle.solution.slice(1));
+  assert.deepEqual(almost, { rows: [puzzle.solution[0].row], cols: [puzzle.solution[0].col] });
+});
+
+test('reduce: lines with a conflict stay visible, also for guesses', () => {
+  const board = boardOf(6);
+  const a = { row: 0, col: 0 };
+  const touching = { row: 1, col: 1 };
+  assert.equal(Alberi.remainingLines(board, [a]).rows.length, 5);
+  assert.equal(Alberi.remainingLines(board, [a, touching]).rows.length, 6);
+  assert.equal(Alberi.remainingLines(board, [a], [touching]).rows.length, 6);
+  assert.equal(Alberi.remainingLines(board, [a], [{ row: 3, col: 3 }]).rows.length, 5);
+});

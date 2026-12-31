@@ -146,6 +146,30 @@
     return cells;
   }
 
+  /**
+   * The rows and columns still to be shown when finished ones are removed (biome
+   * "Reduce"), as { rows, cols } (lists of indices). A row or column is finished
+   * once it has all its trees and none of them breaks a rule, so mistakes stay
+   * visible. `guesses` are trees with a question mark: they only count as
+   * conflicts. A solved board is reduced to a single cell with a tree.
+   */
+  function remainingLines(puzzle, trees, guesses) {
+    if (isSolved(puzzle, trees)) return { rows: [trees[0].row], cols: [trees[0].col] };
+    const limit = treesPer(puzzle);
+    const conflicts = getConflicts(puzzle, trees.concat(guesses || []));
+    const open = function (key) {
+      const list = [];
+      for (let index = 0; index < puzzle.size; index++) {
+        const onLine = function (tree) {
+          return tree[key] === index;
+        };
+        if (trees.filter(onLine).length < limit || conflicts.some(onLine)) list.push(index);
+      }
+      return list;
+    };
+    return { rows: open('row'), cols: open('col') };
+  }
+
   /** Solved when exactly `size × trees` trees are placed and none of them breaks a rule. */
   function isSolved(puzzle, trees) {
     return (
@@ -1148,6 +1172,7 @@
   const Alberi = {
     formatDuration: formatDuration,
     cellsRuledOut: cellsRuledOut,
+    remainingLines: remainingLines,
     durationInWords: durationInWords,
     shareText: shareText,
     puzzleToId: puzzleToId,
