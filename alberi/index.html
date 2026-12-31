@@ -6,7 +6,6 @@
   <title>Alberi</title>
   <style>
     :root {
-      --cell: min(11vw, 52px);
       --line: #333;
     }
     body {
@@ -34,6 +33,8 @@
       cursor: pointer;
     }
     #board {
+      /* Never wider than the page: --size is the number of columns. */
+      --cell: min(11vw, 52px, calc((100vw - 2rem - 8px) / var(--size, 8)));
       display: inline-grid;
       border: 3px solid var(--line);
       user-select: none;
