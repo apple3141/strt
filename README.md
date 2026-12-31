@@ -21,7 +21,7 @@ right-clicking it) places a tree with a question mark to try out a variant: it i
 like a tree but does not count for solving. Tapping it makes it a real tree, holding it again removes it.
 **↶ Undo** (or Ctrl+Z / Cmd+Z) takes back the last changes one by one, until the puzzle is solved or reset.
 **Auto-fill** puts dots on all empty cells that the placed trees rule out (`Alberi.cellsRuledOut`): the cells
-next to a tree and the rest of its row and column – with two trees per row, once both are placed. Trees with
+next to a tree and the rest of its row, column and region – with two trees, once both are placed. Trees with
 a question mark are ignored, and undo takes all these dots back at once.
 The board in progress (cells, time played and undo history) is saved in the browser with every change
 (`Alberi.saveBoard`, the 30 most recent puzzles), so reloading the page or coming back later continues

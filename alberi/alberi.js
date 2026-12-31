@@ -112,17 +112,20 @@
 
   /**
    * The cells ruled out by the given trees, as { row, col }: every cell touching
-   * a tree and the rest of every row and column that has all its trees. With two
-   * trees per row, a row with only one tree so far is therefore not ruled out.
+   * a tree and the rest of every row, column and region that has all its trees.
+   * With two trees per row, a row with only one tree so far is therefore not
+   * ruled out.
    */
   function cellsRuledOut(puzzle, trees) {
     const size = puzzle.size;
     const limit = treesPer(puzzle);
     const rows = new Array(size).fill(0);
     const cols = new Array(size).fill(0);
+    const regions = new Array(size).fill(0);
     trees.forEach(function (tree) {
       rows[tree.row]++;
       cols[tree.col]++;
+      regions[puzzle.regions[tree.row][tree.col]]++;
     });
     const cells = [];
     for (let row = 0; row < size; row++) {
@@ -135,7 +138,9 @@
         const nextToTree = trees.some(function (tree) {
           return touches(cell, tree, size, puzzle.torus);
         });
-        if (nextToTree || rows[row] >= limit || cols[col] >= limit) cells.push(cell);
+        const full =
+          rows[row] >= limit || cols[col] >= limit || regions[puzzle.regions[row][col]] >= limit;
+        if (nextToTree || full) cells.push(cell);
       }
     }
     return cells;
