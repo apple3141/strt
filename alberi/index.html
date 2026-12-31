@@ -200,9 +200,9 @@
       border-top: 1px solid #ddd;
     }
     .share h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
-    .share-row { display: flex; gap: 0.5rem; }
+    .share-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
     #share-link {
-      flex: 1;
+      flex: 1 1 14rem;
       min-width: 0;
       font: 0.9rem ui-monospace, monospace;
       padding: 0.4rem;
@@ -379,11 +379,13 @@
     <div class="share-row">
       <input id="share-link" type="text" readonly aria-label="Link to this puzzle">
       <button id="copy">Copy link</button>
+      <button id="copy-time" disabled>Copy link with time</button>
     </div>
+    <p class="help" id="copy-time-hint">Solve the puzzle to share your time as well.</p>
   </section>
   </section>
 
-  <script src="alberi.js?v=456a232a21"></script>
+  <script src="alberi.js?v=bb8c88cb34"></script>
   <script src="levels.js?v=16dc67a6c7"></script>
   <script src="celebrate.js?v=df2a976daa"></script>
   <script src="biomes.js?v=918c4ef3b9"></script>
@@ -551,6 +553,8 @@
     const messageEl = document.getElementById('message');
     const shareEl = document.getElementById('share-link');
     const copyEl = document.getElementById('copy');
+    const copyTimeEl = document.getElementById('copy-time');
+    const copyTimeHintEl = document.getElementById('copy-time-hint');
 
     // Folder of the game, e.g. "/strt/alberi/". Puzzles live at <folder><ID>.
     const gameBase = location.pathname.replace(/[^/]*$/, '');
@@ -646,7 +650,7 @@
       fillSizes(trees, puzzle.size);
       rulesCountEl.textContent = trees === 2 ? 'two trees' : 'one tree';
       shareEl.value = location.origin + gameBase + id;
-      copyEl.textContent = 'Copy link';
+      resetCopyLabels();
       if (addToHistory) history.pushState(null, '', url);
       else history.replaceState(null, '', url);
       if (!restoreBoard()) reset();
@@ -953,15 +957,38 @@
       showLevels();
     }
 
-    async function copyLink() {
+    function resetCopyLabels() {
+      copyEl.textContent = 'Copy link';
+      copyTimeEl.textContent = 'Copy link with time';
+    }
+
+    async function copyText(text, button) {
       try {
-        await navigator.clipboard.writeText(shareEl.value);
+        await navigator.clipboard.writeText(text);
       } catch (error) {
         // Fallback in case the Clipboard API is not available.
-        shareEl.select();
+        const helper = document.createElement('textarea');
+        helper.value = text;
+        helper.style.cssText = 'position:fixed;top:0;opacity:0';
+        document.body.appendChild(helper);
+        helper.select();
         document.execCommand('copy');
+        helper.remove();
       }
-      copyEl.textContent = 'Copied ✓';
+      resetCopyLabels();
+      button.textContent = 'Copied ✓';
+    }
+
+    // The time to share: of the puzzle just solved, or the best time of a level
+    // puzzle solved earlier; null if there is none.
+    function solvedTime() {
+      return endTime !== null ? elapsed() : progress.solved[puzzleId] ?? null;
+    }
+
+    function updateCopyTime() {
+      const available = solvedTime() !== null;
+      copyTimeEl.disabled = !available;
+      copyTimeHintEl.hidden = available;
     }
 
     // Earlier values of changed cells, newest last: { row, col, value }.
@@ -1088,6 +1115,7 @@
           (maybes ? ` (+ ${maybes} with a question mark)` : '');
       statusEl.className = solved ? 'solved' : '';
       undoEl.disabled = undoStack.length === 0 || endTime !== null;
+      updateCopyTime();
       saveBoard();
     }
 
@@ -1180,7 +1208,11 @@
       fillSizes(selectedTrees(), variantFor(selectedTrees()).defaultSize);
       newPuzzle();
     });
-    copyEl.addEventListener('click', copyLink);
+    copyEl.addEventListener('click', () => copyText(shareEl.value, copyEl));
+    copyTimeEl.addEventListener('click', () => {
+      const time = solvedTime();
+      if (time !== null) copyText(Alberi.shareText(time, shareEl.value), copyTimeEl);
+    });
     shareEl.addEventListener('focus', () => shareEl.select());
     window.addEventListener('popstate', route);
     modeLevelsEl.addEventListener('click', () => go(pagePath));

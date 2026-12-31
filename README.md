@@ -31,6 +31,10 @@ half cells shows the opposite edge (tapping it works too). One tree: 5×5 to 10�
 10×10 (smaller boards have no solution). In the code such puzzles have `torus: true`; their IDs start
 with an extra `t` (e.g. `t8…`, `t29…`).
 
+Below the board, **Copy link** copies the puzzle link. After solving, **Copy link with time** copies a
+message such as "Hey, I solved this Alberi in 1 minute 20, check it out: …" (for level puzzles solved
+earlier, with the best time).
+
 **Biomes** change only the look (chosen above the board, saved in the browser as a setting, not part of
 puzzle links): Classic, Meadow (grass instead of dots), Spring, Summer, Autumn, Winter, Black & white,
 Space (planets on a starry sky) and Pixel blocks (original block textures and a pixel figure instead of

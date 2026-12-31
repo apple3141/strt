@@ -1079,8 +1079,29 @@
     return minutes + ':' + seconds;
   }
 
+  /** Formats a duration in milliseconds in words, e.g. "45 seconds" or "1 minute 20". */
+  function durationInWords(ms) {
+    const total = Math.max(1, Math.floor(ms / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    const unit = function (n, name) {
+      return n + ' ' + name + (n === 1 ? '' : 's');
+    };
+    if (hours > 0) return unit(hours, 'hour') + (minutes > 0 ? ' ' + unit(minutes, 'minute') : '');
+    if (minutes > 0) return unit(minutes, 'minute') + (seconds > 0 ? ' ' + seconds : '');
+    return unit(seconds, 'second');
+  }
+
+  /** The message for sharing a solved puzzle together with the time it took. */
+  function shareText(ms, link) {
+    return 'Hey, I solved this Alberi in ' + durationInWords(ms) + ', check it out: ' + link;
+  }
+
   const Alberi = {
     formatDuration: formatDuration,
+    durationInWords: durationInWords,
+    shareText: shareText,
     puzzleToId: puzzleToId,
     puzzleFromId: puzzleFromId,
     createRng: createRng,
