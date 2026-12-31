@@ -42,7 +42,7 @@
       width: var(--cell);
       height: var(--cell);
       box-sizing: border-box;
-      border: 1px solid rgba(0, 0, 0, 0.15);
+      border: 1px solid var(--cell-line, rgba(0, 0, 0, 0.15));
       display: flex;
       align-items: center;
       justify-content: center;
@@ -63,9 +63,10 @@
       border-radius: 50%;
       background: rgba(0, 0, 0, 0.55);
     }
-    .cell.tree::after { content: "🌳"; }
+    .cell.tree::after,
+    .cell.maybe::after { content: var(--tree, "🌳"); filter: var(--tree-filter, none); }
     /* Tree with a question mark: a guess to try out a variant. */
-    .cell.maybe::after { content: "🌳"; opacity: 0.45; }
+    .cell.maybe::after { opacity: 0.45; }
     .cell.maybe::before {
       content: "?";
       position: absolute;
@@ -76,6 +77,84 @@
       text-shadow: 0 0 3px #fff, 0 0 3px #fff;
     }
     .cell.conflict { box-shadow: inset 0 0 0 3px #d00; }
+
+    /* --- Biomes (cosmetic styles, see biomes.js) --- */
+    .biome-row { margin: 0.25rem 0 0.5rem; }
+    .biome-row select { padding: 0.25rem 0.5rem; }
+
+    /* Biomes with a small picture instead of the dots. */
+    body.biome-spring, body.biome-summer, body.biome-autumn, body.biome-winter { --mark-size: 0.34; }
+    body.biome-spring { --tree: "🌳"; --mark: "🌸"; }
+    body.biome-summer { --tree: "🌴"; --mark: "🌼"; }
+    body.biome-autumn { --tree: "🌳"; --tree-filter: hue-rotate(-70deg) saturate(1.5); --mark: "🍂"; --line: #5a3a1e; }
+    body.biome-winter { --tree: "🌲"; --mark: "❄️"; --line: #36577a; }
+    body.biome-spring .cell.mark::after,
+    body.biome-summer .cell.mark::after,
+    body.biome-autumn .cell.mark::after,
+    body.biome-winter .cell.mark::after {
+      content: var(--mark);
+      width: auto;
+      height: auto;
+      border-radius: 0;
+      background: none;
+      font-size: calc(var(--cell) * var(--mark-size));
+    }
+
+    /* Meadow: like classic, with tufts of grass instead of the dots. */
+    body.biome-meadow .cell.mark::after {
+      width: 58%;
+      height: 58%;
+      border-radius: 0;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3 18C5 12 6 9 4 3c4 5 5 10 5 15z' fill='%234c9a2a'/%3E%3Cpath d='M8 18c1-7 3-11 7-16-2 6-3 11-3 16z' fill='%2366b032'/%3E%3Cpath d='M11 18c2-5 4-7 8-10-3 4-4 7-4 10z' fill='%233f8a24'/%3E%3Cpath d='M2 18h17' stroke='%23357a1f' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    /* Black & white: patterns instead of colours, a dark tree. */
+    body.biome-bw { --line: #000; --tree: "🌲"; --tree-filter: grayscale(1) brightness(0.45) contrast(1.6); }
+    body.biome-bw { --cell-line: rgba(0, 0, 0, 0.35); }
+    body.biome-bw .cell.mark::after { background: #000; }
+    body.biome-bw .cell.conflict { box-shadow: none; outline: 3px dashed #000; outline-offset: -5px; }
+    body.biome-bw .cell.maybe::before { color: #000; }
+    body.biome-bw .modes button[aria-pressed="true"] { background: #222; }
+
+    /* Space: dark page with stars, planets instead of trees. */
+    body.biome-space {
+      --line: #e3e8ff;
+      --tree: "🪐";
+      color: #e6e8ff;
+      background:
+        radial-gradient(1px 1px at 10% 20%, #fff 50%, transparent 51%) 0 0 / 180px 180px,
+        radial-gradient(1px 1px at 60% 70%, #cfd8ff 50%, transparent 51%) 0 0 / 230px 230px,
+        radial-gradient(1.5px 1.5px at 80% 30%, #fff 50%, transparent 51%) 0 0 / 300px 300px,
+        radial-gradient(ellipse at top, #1b1e48, #07081a 70%) fixed;
+      min-height: 100vh;
+    }
+    body.biome-space { --cell-line: rgba(255, 255, 255, 0.12); }
+    body.biome-space .cell.mark::after { background: rgba(255, 255, 255, 0.8); width: 22%; height: 22%; box-shadow: 0 0 6px #fff; }
+    body.biome-space .cell.conflict { box-shadow: inset 0 0 0 3px #ff5c7a; }
+    body.biome-space .cell.maybe::before { color: #9fd0ff; text-shadow: 0 0 4px #000; }
+    body.biome-space .back, body.biome-space .rules, body.biome-space .help,
+    body.biome-space #timer, body.biome-space #difficulty, body.biome-space .level-head a,
+    body.biome-space .level-bar a { color: #b8bde6; }
+    body.biome-space .share { border-top-color: #333a6b; }
+
+    /* Pixel blocks: block textures, a pixel figure instead of trees. */
+    body.biome-pixel { --line: #2b2b2b; --cell-line: rgba(0, 0, 0, 0.25); }
+    body.biome-pixel .cell { image-rendering: pixelated; }
+    body.biome-pixel .cell.tree::after,
+    body.biome-pixel .cell.maybe::after {
+      content: "";
+      width: 78%;
+      height: 78%;
+      background: var(--pixel-figure) center / contain no-repeat;
+      image-rendering: pixelated;
+    }
+    body.biome-pixel .cell.mark::after {
+      width: 40%;
+      height: 40%;
+      border-radius: 0;
+      background: var(--pixel-flower) center / contain no-repeat;
+    }
+    body.biome-pixel .cell.maybe::before { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; }
     #difficulty { margin: 0 0 0.25rem; color: #555; }
     #difficulty .pips { letter-spacing: 0.1em; }
     #difficulty.very-easy .pips { color: #2a9d8f; }
@@ -193,6 +272,9 @@
     <button id="mode-levels" aria-pressed="false">🏆 Levels</button>
     <button id="mode-free" aria-pressed="false">🎲 Free play</button>
   </nav>
+  <div class="biome-row">
+    <label>Biome <select id="biome"></select></label>
+  </div>
 
   <section id="levels-view" hidden>
     <p id="overall"></p>
@@ -275,11 +357,30 @@
   <script src="alberi.js?v=e511b3cff3"></script>
   <script src="levels.js?v=16dc67a6c7"></script>
   <script src="celebrate.js?v=df2a976daa"></script>
+  <script src="biomes.js?v=918c4ef3b9"></script>
   <script>
-    const COLORS = [
-      '#f4b6b6', '#b6d7f4', '#c8e6b0', '#f9e2a6', '#d9c2ef',
-      '#f7c9a8', '#a8e6df', '#e8b9d9', '#d6d6a5', '#c4c9f2',
-    ];
+    // Biome: a cosmetic style, saved in this browser as a setting (not part of links).
+    const biomeEl = document.getElementById('biome');
+    let biome = AlberiBiomes.load(safeStorage());
+    let regionBackgrounds = AlberiBiomes.regionBackgrounds(biome);
+
+    function safeStorage() {
+      try {
+        return window.localStorage;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    AlberiBiomes.BIOMES.forEach(b => biomeEl.add(new Option(b.name, b.id)));
+    biomeEl.value = biome;
+    AlberiBiomes.apply(biome);
+    biomeEl.addEventListener('change', () => {
+      biome = AlberiBiomes.apply(biomeEl.value);
+      regionBackgrounds = AlberiBiomes.regionBackgrounds(biome);
+      AlberiBiomes.save(safeStorage(), biome);
+      if (puzzle) render();
+    });
     const EMPTY = 0, MARK = 1, TREE = 2, MAYBE = 3;
     const HOLD_TIME = 450; // ms a field must be held for a tree with a question mark
 
@@ -875,7 +976,7 @@
           cell.className = 'cell';
           cell.dataset.row = r;
           cell.dataset.col = c;
-          cell.style.background = COLORS[region % COLORS.length];
+          cell.style.background = regionBackgrounds[region % regionBackgrounds.length];
           if (r > 0 && puzzle.regions[r - 1][c] !== region) cell.classList.add('border-top');
           if (c > 0 && puzzle.regions[r][c - 1] !== region) cell.classList.add('border-left');
           if (state[r][c] === MARK) cell.classList.add('mark');
